@@ -26,6 +26,8 @@ const menus = {
 const tabIcon = { queue:'requests', catalog:'cars', schedule:'events', logs:'history' };
 let home, section, tab, page, cursors, session = 0, busy = false, toastTimer;
 let confirmAction;
+// 同じ申請が入庫後に「申請中」に戻ることはない。通知より古い一覧の応答にも適用する。
+const stocked = new Set();
 // 端末内の配置を固定したまま、ゲーム画面に収まる倍率を求める。
 function fitTablet() {
   if (document.body.hidden || tablet.hidden) return;
@@ -58,6 +60,7 @@ function post(route, body) {
 }
 function hide() {
   session++;
+  stocked.clear();
   document.body.hidden = true;
   dialog.close();
   toast.hidden = true;
@@ -70,17 +73,37 @@ function closeTablet() {
   post('close', {}).catch(() => {});
 }
 
-// A stale response from a closed tablet must never populate a later session.
+async function rpc(input) {
+  return demo ? demo.rpc(input) : (await post('rpc', input)).json();
+}
+
+// 申請・受取が拒否されたら古い確認内容を破棄し、一覧だけを取り直す。
+async function reloadAfterError(sid, message) {
+  dialog.close();
+  showToast(message, true);
+  if (!demo) await new Promise(resolve => setTimeout(resolve, 150)); // サーバーの連続受付制限は100ms
+  if (sid !== session) return;
+  const latest = await rpc({action:'home'});
+  if (sid !== session) return;
+  if (latest.ok) setHome(latest.data);
+  else showToast('一覧を取得できません。更新してください。', true);
+}
+
+// 閉じた端末の応答は次に開いた画面へ反映しない。
 async function run(action, payload, onSuccess) {
   if (busy) return;
   const sid = session;
   setBusy(true);
   if (dialog.open) $('#modal-error').textContent = '';
   try {
-    const input = { action, ...payload };
-    const result = demo ? await demo.rpc(input) : await (await post('rpc',input)).json();
+    const result = await rpc({ action, ...payload });
     if (sid !== session) return;
-    if (!result.ok) return errorMessage(result.error || '処理を完了できませんでした。');
+    if (!result.ok) {
+      const message = result.error || '処理を完了できませんでした。';
+      if (action === 'request' || action === 'claim') await reloadAfterError(sid, message);
+      else errorMessage(message);
+      return;
+    }
     dialog.close();
     onSuccess(result.data);
   } catch {
@@ -91,6 +114,9 @@ async function run(action, payload, onSuccess) {
 }
 function setHome(data) {
   home = { ...data, cars:rows(data.cars), events:rows(data.events), requests:rows(data.requests) };
+  for (const req of home.requests) {
+    if (stocked.has(req.id)) req.status = 'ready';
+  }
   if (!home.staff && section === 'staff') {
     section = 'citizen';
     tab = 'cars';
@@ -116,6 +142,7 @@ function navigate(target, stack = []) {
     tab = target;
     page = data;
     cursors = stack;
+    if (target === 'history') home.balance = data.balance;
     render();
     main.focus();
   };
@@ -154,6 +181,19 @@ function stockStatus(request) {
   return request.status === 'ready'
     ? '<span class="status ready">受取可能</span>'
     : '<span class="status pending">申請中</span>';
+}
+function onStocked(id) {
+  if (!home || !Number.isSafeInteger(id) || id < 1) return;
+  stocked.add(id);
+  const req = home.requests.find(r => r.id === id);
+  if (!req || req.status !== 'requested') return;
+  req.status = 'ready';
+  if (tab !== 'cars' && tab !== 'requests') return;
+  const scrollTop = main.scrollTop;
+  render();
+  main.scrollTop = scrollTop;
+  const status = dialog.querySelector(`[data-status-id="${id}"]`);
+  if (status) status.innerHTML = stockStatus(req);
 }
 // サーバーから受け取った日本時間を表示用に整形する。日時の比較・送信には元の値を使う。
 function displayDateTime(value) {
@@ -343,21 +383,23 @@ function vehicleSummary(item) {
 }
 function reviewRequest(id) {
   const car=home.cars.find(r=>r.id===id);
-  modal('交換申請',vehicleSummary(car)+details([['必要ポイント',money(car.cost)+' pt']]),'申請',
-    ()=>save('request',{carId:id,cost:car.cost},'申請しました'),{style:'apply'});
+  const { name, model, cost } = car;
+  modal('交換申請',vehicleSummary(car)+details([['必要ポイント',money(cost)+' pt']]),'申請',
+    ()=>save('request',{carId:id,name,model,cost},'申請しました'),{style:'apply'});
 }
 function requestDetail(id) {
   const req=home.requests.find(r=>r.id===id);
   modal('申請詳細',vehicleSummary(req)+`<dl>
     <dt>申請日時</dt><dd>${displayDateTime(req.created)}</dd>
     <dt>必要ポイント</dt><dd>${money(req.cost)} pt</dd>
-    <dt>状況</dt><dd>${stockStatus(req)}</dd></dl>`);
+    <dt>状況</dt><dd data-status-id="${id}">${stockStatus(req)}</dd></dl>`);
 }
 function reviewClaim(id) {
   const req=home.requests.find(r=>r.id===id);
+  const expectedBalance = home.balance;
   modal('車両受取',vehicleSummary(req)+details([['使用ポイント',money(req.cost)+' pt'],
-    ['受取後残高',money(home.balance-req.cost)+' pt']]),'受取',
-    ()=>save('claim',{id},'受け取りました'));
+    ['受取後残高',money(expectedBalance-req.cost)+' pt']]),'受取',
+    ()=>save('claim',{id,expectedBalance},'受け取りました'));
 }
 function reviewStock(id) {
   const req=rows(page.items).find(r=>r.id===id);
@@ -425,6 +467,7 @@ document.addEventListener('keydown', event => {
 });
 window.addEventListener('message', ({data}) => {
   if (data?.type === 'close') return hide();
+  if (data?.type === 'stocked') return onStocked(data.id);
   if (data?.type !== 'open' || !data.data) return;
   hide();
   section = 'citizen';

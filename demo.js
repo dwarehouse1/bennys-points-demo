@@ -136,17 +136,24 @@
     switch (action) {
       case 'home': break;
       case 'queue': return page(requests, before);
-      case 'history': return page(payload.all ? ledger : ledger.filter(row => row.delta !== 0), before);
+      case 'history':
+        if (payload.all) return page(ledger, before);
+        return { ...page(ledger.filter(row => row.delta !== 0), before), balance };
       case 'request': {
         const car = cars.find(c => c.id === payload.carId);
-        check(car && car.cost === payload.cost, '交換条件が更新されました。画面を開き直してください。');
+        check(car && car.cost === payload.cost && car.name === payload.name && car.model === payload.model,
+          '車両情報が変更されました。再確認してください。');
         apply(car);
         break;
       }
       case 'stock':
         stock(id, text(payload.plate, 15).toUpperCase());
+        window.postMessage({type:'stocked', id}, '*');
         return page(requests);
-      case 'claim': claim(id); break;
+      case 'claim':
+        check(balance === payload.expectedBalance, 'ポイント残高が変更されました。再確認してください。');
+        claim(id);
+        break;
       case 'adjust':
         check(text(payload.citizenid, 50).toUpperCase() === citizen.citizenid, '指定された市民が見つかりません。');
         check(typeof payload.delta === 'number', 'ポイント数を確認してください。');
