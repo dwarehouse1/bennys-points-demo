@@ -1,0 +1,27 @@
+body {
+  row-gap: 12px;
+  background: #0c0d10;
+}
+#preview-controls, #reset-confirm {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .6rem;
+  font-size: 13px;
+}
+#preview-controls {
+  justify-self: end;
+  min-height: 34px;
+  padding: 0 .75rem;
+  color: #d0d0d7;
+}
+#reset, #reset-confirm button {
+  font-size: 13px;
+  font-weight: 500;
+  padding: .47em 1em;
+  border-radius: 6px;
+}
+#preview-controls.confirming > :not(#reset-confirm) { display:none }
+#reset { background:transparent; border:1px solid #35363c }
+#reset:hover { background:#28292f }
+#reset-confirm { flex-wrap:wrap }
