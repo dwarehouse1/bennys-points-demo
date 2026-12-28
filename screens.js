@@ -113,21 +113,23 @@ function vehiclePager({ index, total }) {
 function carsScreen(view) {
   const { home, tab, page } = view;
   const edit = tab === 'catalog';
-  const activeCars = new Set(home.requests.map((r) => r.carId));
+  const requestsByCar = new Map(home.requests.map((request) => [request.carId, request]));
   const contents = page.items
     .map((car) => {
-      const pending = activeCars.has(car.id);
-      const low = !edit && !pending && home.balance < car.cost;
+      const request = requestsByCar.get(car.id);
+      const low = !edit && !request && home.balance < car.cost;
       const compact = Array.from(car.name).length > COMPACT_NAME_LENGTH;
-      const button = edit
+      const action = edit
         ? btn('edit-car', '編集', car.id)
-        : btn('apply', '申請', car.id, 'apply', pending || low || !home.delivery);
+        : request
+          ? requestStatus(request)
+          : btn('apply', '申請', car.id, 'apply', low || !home.delivery);
       return `<article class="vehicle-card">
         ${photo(car.image, car.name)}
         <div class="vehicle-info${compact ? ' compact' : ''}">
           <h2 class="name">${esc(car.name)}</h2>
           <div class="vehicle-cost">${cost(car.cost)}${low ? '<small class="negative">残高不足</small>' : ''}</div>
-          ${button}
+          ${action}
         </div>
       </article>`;
     })
