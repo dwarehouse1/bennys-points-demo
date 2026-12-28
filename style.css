@@ -38,7 +38,16 @@ header, .brand, .tools, nav button, .heading, .bar, .actions, .inline, .row { di
 header { padding: .55rem 1.7rem; background: var(--panel); border-bottom: 1px solid var(--line); flex: none }
 .brand { gap: .8rem; white-space: nowrap }
 .brand img { width: 2.7rem; height: 2.7rem; object-fit: contain }
-.brand span { font-size: 1.55rem; line-height: 1.25; font-weight: 700; letter-spacing: .025em }
+.brand span {
+  position: relative; transform: skewX(-12deg); padding-bottom: 3px;
+  font: 900 1.48rem/1.2 "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif;
+  letter-spacing: -.035em; color: #fff8eb;
+}
+.brand b { font-size: 1.9rem; font-weight: inherit; letter-spacing: -.08em; margin-right: .28rem }
+.brand span::after {
+  content: ""; position: absolute; inset: auto 0 0; height: 3px;
+  background: #ef604c; clip-path: polygon(0 0, 100% 0, 0 100%);
+}
 .tools { margin-left: auto }
 #mode {
   display: grid;
