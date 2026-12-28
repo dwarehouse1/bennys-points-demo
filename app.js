@@ -402,9 +402,19 @@ function setupVehiclePicker(options, obj) {
     event.preventDefault();
     list.focus();
   });
+  const image = dialog.querySelector('[name="image"]');
+  let suggested = obj.image || '';
   list.addEventListener('change',()=>{
     const car = selection();
-    if (car) name.value = car.model === obj.model ? obj.name : car.name;
+    if (!car) return;
+    name.value = car.model === obj.model ? obj.name : car.name;
+    // 画像付きの候補に限り自動入力する。入力済みの独自URLや画像の削除を優先する。
+    if (car.image && image.value === suggested) {
+      suggested = car.model === obj.model ? obj.image || '' : car.image;
+      image.value = suggested;
+      image.dispatchEvent(new Event('input', {bubbles:true}));
+      image.dispatchEvent(new Event('change', {bubbles:true}));
+    }
   });
   return selection;
 }
