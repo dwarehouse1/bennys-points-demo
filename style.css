@@ -101,7 +101,6 @@ th { padding-block:.65rem; background:#25262c; font-size:.88rem; font-weight:550
 td { border-top:1px solid var(--line) }
 tr:hover td { background:#222329 }
 .vehicles th:nth-child(2) { width:18%; text-align:right }
-.vehicles th:nth-child(3) { width:19%; text-align:center }
 .vehicles th:last-child { width:16%; text-align:center }
 .orders th:nth-child(2) { width:19% }
 .orders th:nth-child(3) { width:14%; text-align:right }
@@ -145,6 +144,10 @@ button.photo:not(:disabled):hover img { transform:scale(1.06) }
 .edit-image .photo { width:9.5rem }
 button.image-delete { color:#ffa697; background:transparent; padding:0; margin:.55rem 0 0; font-size:.9rem }
 .fields { display:grid; grid-template-columns:1.4fr 1fr; gap:1rem }
+.vehicle-picker select { padding:.3rem; overflow-y:auto }
+.vehicle-picker option { padding:.4rem .65rem; border-radius:4px }
+.vehicle-picker option:checked { color:var(--text); background:linear-gradient(#374861,#374861) }
+.vehicle-picker option:disabled { color:var(--sub) }
 dialog.zoom { width:830px; padding:1rem }
 .zoom .bar { justify-content:space-between; margin-bottom:.8rem }
 .zoom .photo { width:100%; max-height:495px; background:#101115 }

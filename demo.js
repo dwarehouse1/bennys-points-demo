@@ -73,15 +73,24 @@
     return image;
   }
 
+  // 試用画面ではQBCoreの車両一覧の代わりに、掲載前の車種を含む候補を用意する。
+  const vehicleOptions = [
+    ['kanjosj','Kanjo SJ','Dinka'], ['issi7','Issi Sport','Weeny'],
+    ['brioso2','Brioso 300','Grotti'], ['granger2','Granger 3600LX','Declasse'],
+    ['blista','Blista Hatchback','Dinka'], ['comet6','Comet S2','Pfister'],
+    ['adder','Adder','Truffade'], ['sultan','Sultan','Karin'],
+    ['elegy2','Elegy RH8','Annis'], ['futogtx','Futo GTX','Karin']
+  ].map(([model,name,brand]) => ({model,name,brand}));
+
   function editCar(payload) {
     const { id, action } = payload;
     const previous = cars.find(c => c.id === id);
     const remove = action === 'deleteCar';
     check(previous || (!remove && id == null), 'この車両はすでに削除されています。');
     const model = remove ? previous.model : text(payload.model, 60).toLowerCase();
-    check(/^[a-z0-9_-]+$/.test(model), '車種コードを確認してください。');
+    check(previous?.model === model || vehicleOptions.some(c=>c.model === model), '車種を選び直してください。');
     if (previous && (remove || model !== previous.model)) {
-      check(!requests.some(r => r.carId === id), '未完了の申請があるため削除・車種コード変更はできません。');
+      check(!requests.some(r => r.carId === id), '未完了の申請があるため、車種の変更や削除はできません。');
     }
     if (remove) {
       cars = cars.filter(c => c.id !== id);
@@ -138,6 +147,7 @@
     const { action, id, before } = payload;
     switch (action) {
       case 'home': break;
+      case 'vehicleOptions': return vehicleOptions;
       case 'queue': return page(requests, before);
       case 'history':
         if (payload.all) return page(ledger, before);

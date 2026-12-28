@@ -245,10 +245,9 @@ function carsScreen(edit) {
       : btn('apply','申請',car.id,'apply',pending || low || !home.delivery);
     return `<tr>${carCell(car)}
       <td class="right">${cost(car.cost)}${low ? '<small class="negative">残高不足</small>' : ''}</td>
-      ${edit ? '<td class="center">'+esc(car.model)+'</td>' : ''}
       <td class="center act">${button}</td></tr>`;
   }).join('');
-  const headers = ['車両','必要ポイント', ...(edit ? ['車種コード'] : []), '操作'];
+  const headers = ['車両','必要ポイント','操作'];
   return heading(edit ? btn('edit-car','追加','','primary') : '') + (edit?'':warning()) +
     table('vehicles',headers,contents,'交換車両はありません');
 }
@@ -368,12 +367,57 @@ function reviewPoints({serverId, citizenName, delta, reason, confirmationId}) {
     ['ID',serverId],['氏名',citizenName],['増減',`${delta > 0 ? '+' : ''}${money(delta)} pt`],['理由',reason]
   ]),op,() => save('adjust',{confirmationId},`ポイントを${op}しました。`));
 }
-function editor(type,id) {
+// 検索は取得済みの候補だけで行う。選択肢の値には表示用配列の添字を使う。
+function setupVehiclePicker(options, obj) {
+  const search = $('#vehicle-search'), list = $('#vehicle-list'), name = dialog.querySelector('[name="name"]');
+  const listed = new Set(home.cars.filter(car=>car.id !== obj.id).map(car=>car.model));
+  const choices = rows(options).filter(car=>!listed.has(car.model))
+    .sort((a,b)=>a.name.localeCompare(b.name,'ja') || a.brand.localeCompare(b.brand,'ja'));
+  if (obj.id && !choices.some(car=>car.model === obj.model)) {
+    choices.unshift({model:obj.model, name:obj.name, brand:'登録情報なし'});
+  }
+  const normalize = s => s.normalize('NFKC').toLowerCase();
+  const labels = choices.map(car=>car.brand ? `${car.name}（${car.brand}）` : car.name);
+  const keys = labels.map(normalize);
+  const selection = () => list.value === '' ? null : choices[Number(list.value)];
+  function filter(selected) {
+    const words = normalize(search.value).trim().split(/\s+/);
+    const items = document.createDocumentFragment();
+    for (const [i, label] of labels.entries()) {
+      if (words.every(word=>keys[i].includes(word))) items.append(new Option(label, String(i)));
+    }
+    list.replaceChildren(items);
+    if (!list.length) {
+      const empty = new Option(choices.length ? '該当する車種はありません' : '選択できる車種はありません','');
+      empty.disabled = true;
+      list.add(empty);
+    }
+    list.value = String(choices.findIndex(car=>car.model === selected));
+    list.selectedOptions[0]?.scrollIntoView({block:'nearest'});
+  }
+  filter(obj.model);
+  search.addEventListener('input',()=>filter(selection()?.model));
+  search.addEventListener('keydown',event=>{
+    if (event.isComposing || !['Enter','ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    list.focus();
+  });
+  list.addEventListener('change',()=>{
+    const car = selection();
+    if (car) name.value = car.model === obj.model ? obj.name : car.name;
+  });
+  return selection;
+}
+function editor(type,id,options) {
   const car=type==='car';
   const obj=(car?home.cars:home.events).find(v=>v.id===id)||{};
+  let selectedVehicle;
   const fields=car
-    ? '<div class="fields">'+field('車両名','name',60,obj.name)+field('車種コード','model',60,obj.model)+'</div>'
-      +amountField('必要ポイント（pt）',obj.cost)
+    ? `<div class="vehicle-picker">
+         <label>車種<input id="vehicle-search" type="search" placeholder="車名・メーカーで検索"></label>
+         <select id="vehicle-list" size="5" aria-label="車種の候補" required></select>
+       </div>`
+      +'<div class="fields">'+field('掲載名','name',60,obj.name)+amountField('必要ポイント（pt）',obj.cost)+'</div>'
     : field('イベント名','title',100,obj.title)
       +field('開催日時（日本時間）','starts',16,obj.starts?.replace(' ','T'),'type="datetime-local" step="60" min="1000-01-01T00:00" max="9999-12-31T23:59"')
       +area('内容','body',1200,obj.body);
@@ -384,11 +428,15 @@ function editor(type,id) {
     const args={id:obj.id,...values};
     if (args.image && !imageUrl(args.image)) return errorMessage('HTTPSの画像URLを入力してください。');
     if(car){
+      const selected = selectedVehicle();
+      if (!selected) return errorMessage('車種を選択してください。');
+      args.model=selected.model;
       args.cost=number(args.amount);
       delete args.amount;
     } else args.starts=args.starts.replace('T',' ');
     save(car?'saveCar':'saveEvent',args,'保存しました');
   },{remove:id?btn('delete-'+type,'削除',id,'danger'):''});
+  if (car) selectedVehicle = setupVehiclePicker(options, obj);
 }
 dialog.addEventListener('close',()=>{
   if (!dialog.open) confirmAction = null;
@@ -481,7 +529,7 @@ document.addEventListener('click', event => {
     case 'detail': requestDetail(number(id)); break;
     case 'claim': reviewClaim(number(id)); break;
     case 'stock': reviewStock(number(id)); break;
-    case 'edit-car': editor('car',number(id)); break;
+    case 'edit-car': run('vehicleOptions',{},options=>editor('car',number(id),options)); break;
     case 'edit-event': editor('event',number(id)); break;
     case 'delete-car': confirmDelete(true,number(id)); break;
     case 'delete-event': confirmDelete(false,number(id)); break;
