@@ -38,7 +38,7 @@ header, .brand, .tools, nav button, .heading, .bar, .actions, .inline, .row { di
 header { padding: .55rem 1.7rem; background: var(--panel); border-bottom: 1px solid var(--line); flex: none }
 .brand { gap: .8rem; white-space: nowrap }
 .brand img { width: 2.7rem; height: 2.7rem; object-fit: contain }
-.brand strong { font-size: 1.3rem; font-weight: 700; letter-spacing: .035em }
+.brand span { font-size: 1.55rem; line-height: 1.25; font-weight: 700; letter-spacing: .025em }
 .tools { margin-left: auto }
 #mode {
   display: grid;
