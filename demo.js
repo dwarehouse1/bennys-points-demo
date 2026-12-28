@@ -122,7 +122,7 @@
   function home() {
     return {
       ...citizen, staff: true, delivery: true, balance, now: dateJST().slice(0, 16),
-      cars: cars.map(car => ({ ...car, stock: requests.some(r => r.carId === car.id && r.status === 'ready') ? 1 : 0 })),
+      cars,
       requests,
       events: [...events].sort((a, b) => a.starts.localeCompare(b.starts) || a.id - b.id)
     };

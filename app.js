@@ -186,8 +186,7 @@ const warning = () => home.delivery ? '' : '<div class="notice">車両交換は�
 const pager = () => `<div class="pager">
   ${cursors.length ? btn('prev','前へ') : ''}${page.next ? btn('next','次へ') : ''}
 </div>`;
-function stockStatus(request) {
-  if (!request) return '<span class="status">在庫なし</span>';
+function requestStatus(request) {
   return request.status === 'ready'
     ? '<span class="status ready">受取可能</span>'
     : '<span class="status pending">申請中</span>';
@@ -198,12 +197,15 @@ function onStocked(id) {
   const req = home.requests.find(r => r.id === id);
   if (!req || req.status !== 'requested') return;
   req.status = 'ready';
-  if (tab !== 'cars' && tab !== 'requests') return;
+  if (tab !== 'requests') return;
   const scrollTop = main.scrollTop;
   render();
   main.scrollTop = scrollTop;
   const status = dialog.querySelector(`[data-status-id="${id}"]`);
-  if (status) status.innerHTML = stockStatus(req);
+  if (status) {
+    status.innerHTML = requestStatus(req);
+    dialog.querySelector('.pickup-note')?.remove();
+  }
 }
 // サーバーから受け取った日本時間を表示用に整形する。日時の比較・送信には元の値を使う。
 function displayDateTime(value) {
@@ -235,36 +237,38 @@ document.addEventListener('error', e => {
 }, true);
 const carCell = car => `<td class="vehicle"><div>${photo(car.image,car.name)}<b class="name">${esc(car.name)}</b></div></td>`;
 function carsScreen(edit) {
-  const byCar = new Map(home.requests.map(r=>[r.carId,r]));
+  const activeCars = new Set(home.requests.map(r=>r.carId));
   const contents = home.cars.map(car => {
-    const req = byCar.get(car.id);
-    const ready = req?.status === 'ready';
-    const current = req && !edit ? req : car;
-    const low = home.balance < current.cost;
-    const status = edit ? esc(car.model) : stockStatus(req);
+    const pending = activeCars.has(car.id);
+    const low = !edit && !pending && home.balance < car.cost;
     const button = edit ? btn('edit-car','編集',car.id)
-      : ready ? btn('claim','受取',req.id,'primary',low || !home.delivery)
-      : req ? btn('detail','詳細',req.id)
-      : btn('apply','申請',car.id,'apply',low || !home.delivery);
-    return `<tr>${carCell({...car,name:current.name})}
-      <td class="right">${cost(current.cost)}${low && !edit && (!req || ready) ? '<small class="negative">残高不足</small>' : ''}</td>
-      <td class="center">${status}</td><td class="center act">${button}</td></tr>`;
+      : btn('apply','申請',car.id,'apply',pending || low || !home.delivery);
+    return `<tr>${carCell(car)}
+      <td class="right">${cost(car.cost)}${low ? '<small class="negative">残高不足</small>' : ''}</td>
+      ${edit ? '<td class="center">'+esc(car.model)+'</td>' : ''}
+      <td class="center act">${button}</td></tr>`;
   }).join('');
+  const headers = ['車両','必要ポイント', ...(edit ? ['車種コード'] : []), '操作'];
   return heading(edit ? btn('edit-car','追加','','primary') : '') + (edit?'':warning()) +
-    table('vehicles',['車両','必要ポイント',edit?'車種コード':'在庫','操作'],contents,'交換車両はありません');
+    table('vehicles',headers,contents,'交換車両はありません');
 }
 function requestsScreen(staff) {
   const data = staff ? rows(page.items) : home.requests;
   const cars = new Map(home.cars.map(c=>[c.id,c]));
-  const headers = ['車両','申請日時', ...(staff ? ['申請者'] : []), '必要ポイント','状況', ...(staff ? ['操作'] : [])];
+  const headers = ['車両','申請日時', ...(staff ? ['申請者'] : []), '必要ポイント','状況','操作'];
   const contents = data.map(r => {
-    const action = staff && r.status === 'requested' ? btn('stock','入庫',r.id,'primary',!home.delivery) : '—';
+    const ready = r.status === 'ready';
+    const low = !staff && ready && home.balance < r.cost;
+    const action = staff
+      ? (r.status === 'requested' ? btn('stock','入庫',r.id,'primary',!home.delivery) : '—')
+      : `<div class="request-actions">${btn('detail','詳細',r.id)}
+          ${ready ? btn('claim','受取',r.id,'primary',low || !home.delivery) : ''}</div>`;
     return `<tr>${carCell({...r,image:cars.get(r.carId)?.image})}
       <td>${displayDateTime(r.created)}</td>
       ${staff ? '<td>'+esc(r.citizenName || '氏名未登録')+'</td>' : ''}
-      <td class="right">${cost(r.cost)}</td>
-      <td class="center">${stockStatus(r)}</td>
-      ${staff ? '<td class="center act">'+action+'</td>' : ''}</tr>`;
+      <td class="right">${cost(r.cost)}${low ? '<small class="negative">残高不足</small>' : ''}</td>
+      <td class="center">${requestStatus(r)}</td>
+      <td class="center act">${action}</td></tr>`;
   }).join('');
   return heading()+warning()+table(staff?'orders queue':'orders',headers,contents,'申請はありません')+(staff?pager():'');
 }
@@ -415,7 +419,8 @@ function requestDetail(id) {
   modal('申請詳細',vehicleSummary(req)+`<dl>
     <dt>申請日時</dt><dd>${displayDateTime(req.created)}</dd>
     <dt>必要ポイント</dt><dd>${money(req.cost)} pt</dd>
-    <dt>状況</dt><dd data-status-id="${id}">${stockStatus(req)}</dd></dl>`);
+    <dt>状況</dt><dd data-status-id="${id}">${requestStatus(req)}</dd>
+    ${req.status === 'requested' ? '<dd class="pickup-note">車両の準備ができ次第、受け取れます。</dd>' : ''}</dl>`);
 }
 function reviewClaim(id) {
   const req=home.requests.find(r=>r.id===id);
