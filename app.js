@@ -55,7 +55,8 @@ function showToast(message, error = false) {
   toastTimer = setTimeout(() => { toast.hidden = true; }, error ? 7000 : 3800);
 }
 function errorMessage(message) {
-  if (dialog.open) $('#modal-error').textContent = message;
+  const field = dialog.open && dialog.querySelector('#modal-error');
+  if (field) field.textContent = message;
   else showToast(message, true);
 }
 function operationError(action, message) {
@@ -122,12 +123,14 @@ async function reloadAfterError(sid, message) {
 async function run(action, payload, onSuccess, background = false) {
   if (busy) return;
   const sid = session;
-  setBusy(true);
-  if (dialog.open) $('#modal-error').textContent = '';
   try {
+    setBusy(true);
+    const field = dialog.open && dialog.querySelector('#modal-error');
+    if (field) field.textContent = '';
     const result = await rpc({ action, ...payload });
     if (sid !== session) return;
-    if (!result.ok) {
+    // 保存済みで一覧だけ取得できない場合も、送信済みの確認画面を閉じる。
+    if (!result.ok && !result.committed) {
       const message = result.error || '処理を完了できませんでした。';
       if (['request','claim','cancel'].includes(action) ||
           (staffActions.has(action) && message === '申請内容が変更されました。再確認してください。')) {
@@ -137,7 +140,7 @@ async function run(action, payload, onSuccess, background = false) {
       return;
     }
     if (!background) dialog.close();
-    onSuccess(result.data);
+    onSuccess(result.data, result.committed ? result.error : undefined);
   } catch {
     if (sid === session) operationError(action, '結果を取得できません。再操作の前に更新して履歴をご確認ください。');
   } finally {
@@ -161,7 +164,8 @@ function setHome(data) {
 }
 function save(action, payload, message) {
   if (staffActions.has(action)) payload.filter = filters.queue || {};
-  run(action, payload, data => {
+  run(action, payload, (data, refreshError) => {
+    if (refreshError) return showToast(refreshError, true);
     if (staffActions.has(action)) {
       page = data;
       cursors = [];
@@ -232,11 +236,17 @@ function scheduleRefresh() {
     const scroll = main.scrollTop;
     const opened = dialog.open && inspected;
     const action = queue ? 'queue' : tab === 'history' ? 'history' : 'home';
-    run(action, {...(queue && filters.queue), before:cursors.at(-1)}, data => {
+    const payload = { ...(queue && filters.queue), before:cursors.at(-1) };
+    // 履歴のページは維持し、次に申請状況を開くときのために本人の申請も同時に更新する。
+    if (action === 'history') payload.includeRequests = true;
+    run(action, payload, data => {
       const draft = $('#filters'), active = document.activeElement;
       if (queue || action === 'history') {
         page = data;
-        if (!queue) home.balance = data.balance;
+        if (!queue) {
+          home.balance = data.balance;
+          home.requests = rows(data.requests);
+        }
         render();
       } else setHome(data);
       if (draft && $('#filters')) {
@@ -250,6 +260,9 @@ function scheduleRefresh() {
       else if (!updated || opened.revision !== updated.revision) {
         dialog.close();
         showToast('申請内容が変更されました。再確認してください。',true);
+      } else if (queue && dialog.querySelector('[name="plate"]')) {
+        // 入庫確認中のナンバーはそのまま、最新の掲載写真だけを差し替える。
+        dialog.querySelector('.car-summary').outerHTML = vehicleSummary(updated);
       }
     }, true);
   }, 180);
@@ -266,8 +279,9 @@ const table = (cls, headers, content, noRows) => content ?
 function imageUrl(raw) {
   try {
     const url = new URL(raw);
-    if (/^https:\/\/[^/?#]+/i.test(raw) && !/[\s\x00-\x1f\x7f\\<>"`]/.test(raw) &&
-        !/^https:\/\/[^/?#]*[@\[\]]/i.test(raw) && !url.username && !url.password &&
+    // URLの正規化で消える空のポート指定も、元の文字列で検査する。
+    if (/^https:\/\/[^:/?#@\[\]]+(?::\d+)?(?:[/?#]|$)/i.test(raw) && !/[\s\x00-\x1f\x7f\\<>"`]/.test(raw) &&
+        !url.username && !url.password &&
         !url.hostname.includes(':') && Array.from(raw).length<=2048) return url.href;
   } catch {}
   return '';
@@ -339,7 +353,7 @@ function carsScreen(edit) {
 }
 function requestsScreen(staff) {
   const data = staff ? rows(page.items) : home.requests;
-  const cars = new Map(home.cars.map(c=>[c.id,c]));
+  const cars = !staff && new Map(home.cars.map(c=>[c.id,c]));
   const headers = ['車両','申請日時', ...(staff ? ['申請者'] : []), 'ポイント','状況',''];
   const contents = data.map(r => {
     const ready = r.status === 'ready';
@@ -348,7 +362,7 @@ function requestsScreen(staff) {
       ? (ready ? btn('unstock','入庫取消',r.id) : btn('stock','入庫',r.id,'primary',!home.delivery)) +
         btn('reject','却下',r.id,'danger')
       : btn('detail','詳細',r.id) + (ready ? btn('claim','受取',r.id,'primary',!home.delivery || low) : '');
-    return `<tr>${carCell({...r,image:cars.get(r.carId)?.image})}
+    return `<tr>${carCell(staff ? r : {...r,image:cars.get(r.carId)?.image})}
       <td>${displayDateTime(r.created)}</td>
       ${staff ? '<td>'+esc(r.citizenName || '氏名未登録')+'</td>' : ''}
       <td class="right">${cost(r.cost)}${low ? '<small class="negative">残高不足</small>' : r.paid===0 ? '<small class="sub">未決済</small>' : ''}</td>
@@ -455,11 +469,13 @@ function reviewPoints({serverId, citizenName, delta, reason, confirmationId}) {
   const op = delta > 0 ? '付与' : '消費';
   modal(`ポイント${op}`,details([
     ['ID',serverId],['氏名',citizenName],['増減',`${delta > 0 ? '+' : ''}${money(delta)} pt`],['理由',reason]
-  ]),op,() => run('adjust',{confirmationId},data => {
-    lastReason = reason;
-    setHome(data);
+  ]),op,() => run('adjust',{confirmationId},(data, refreshError) => {
+    // 確定済みなら再取得の成否にかかわらず、権限のあるスタッフにだけ理由を引き継ぐ。
+    if (home.staff) lastReason = reason;
+    if (refreshError) render();
+    else setHome(data);
     $('#adjust [name=serverId]')?.focus();
-    showToast(`ポイントを${op}しました。`);
+    showToast(refreshError || `ポイントを${op}しました。`, Boolean(refreshError));
   }));
 }
 // 検索は取得済みの候補だけで行う。選択肢の値には表示用配列の添字を使う。
@@ -498,17 +514,16 @@ function setupVehiclePicker(options, obj) {
     list.focus();
   });
   const image = dialog.querySelector('[name="image"]');
-  let suggested = obj.image || '';
+  let imageEdited = false;
+  image.addEventListener('input', () => { imageEdited = true; });
   list.addEventListener('change',()=>{
     const car = selection();
     if (!car) return;
     name.value = car.model === obj.model ? obj.name : car.name;
-    // 画像付きの候補に限り自動入力する。入力済みの独自URLや画像の削除を優先する。
-    if (car.image && image.value === suggested) {
-      suggested = car.model === obj.model ? obj.image || '' : car.image;
-      image.value = suggested;
-      image.dispatchEvent(new Event('input', {bubbles:true}));
-      image.dispatchEvent(new Event('change', {bubbles:true}));
+    // 別車種の写真を残さない。手入力と明示的な削除は車種を切り替えても維持する。
+    if (!imageEdited) {
+      image.value = (car.model === obj.model ? obj.image : car.image) || '';
+      previewImage(image);
     }
   });
   return selection;
@@ -549,8 +564,12 @@ dialog.addEventListener('close',()=>{
 dialog.addEventListener('input',event=>{
   if(event.target.name==='image') dialog.querySelector('[data-act="clear-image"]').disabled=!event.target.value;
 });
+function previewImage(input) {
+  dialog.querySelector('[data-act="clear-image"]').disabled = !input.value;
+  $('#preview').innerHTML = photo(input.value.trim(),'',false);
+}
 dialog.addEventListener('change',event=>{
-  if(event.target.name==='image') $('#preview').innerHTML=photo(event.target.value.trim(),'',false);
+  if(event.target.name==='image') previewImage(event.target);
 });
 function confirmDelete(car,id) {
   const obj=(car?home.cars:home.events).find(v=>v.id===id);
@@ -558,7 +577,7 @@ function confirmDelete(car,id) {
     ()=>save(car?'deleteCar':'deleteEvent',{id},'削除しました'),{style:'danger'});
 }
 function vehicleSummary(item) {
-  const car = item.carId ? home.cars.find(c=>c.id===item.carId) : item;
+  const car = section === 'citizen' && item.carId ? home.cars.find(c=>c.id===item.carId) : item;
   return `<div class="car-summary">${photo(car?.image,item.name,false)}<h3>${esc(item.name)}</h3></div>`;
 }
 function reviewRequest(id) {
@@ -638,21 +657,26 @@ document.addEventListener('click', event => {
   if (!button || !home || button.disabled) return;
   const {act,id} = button.dataset;
   if (act === 'close') return closeTablet();
+  if (act === 'cancel' && dialog.classList.contains('zoom')) return dialog.close();
   if (busy) return;
   toast.hidden = true;
   switch (act) {
     case 'back-detail': requestDetail(inspected.id); break;
     case 'cancel': dialog.close(); break;
-    case 'clear-image':
-      dialog.querySelector('[name="image"]').value='';
-      $('#preview').innerHTML=photo('','',false);
-      button.disabled=true;
+    case 'clear-image': {
+      const image = dialog.querySelector('[name="image"]');
+      image.value = '';
+      image.dispatchEvent(new Event('input', {bubbles:true}));
+      previewImage(image);
       break;
+    }
     case 'zoom': {
       const img=button.querySelector('img');
       if(!img) break;
+      inspected = confirmAction = null;
       dialog.classList.add('zoom');
-      dialog.innerHTML=`<div class="bar"><h2 id="modal-title">${esc(img.alt)}</h2>${btn('cancel','閉じる')}</div>${photo(img.src,img.alt,false)}`;
+      dialog.innerHTML=`<div class="bar"><h2 id="modal-title">${esc(img.alt)}</h2>${btn('cancel','閉じる')}</div>
+        ${photo(img.src,img.alt,false)}<div id="modal-error" role="alert"></div>`;
       dialog.showModal();
       break;
     }
@@ -681,7 +705,7 @@ document.addEventListener('keydown', event => {
   if (document.body.hidden || event.key !== 'Escape') return;
   event.preventDefault();
   if (!dialog.open) closeTablet();
-  else if (!busy) dialog.close();
+  else if (!busy || dialog.classList.contains('zoom')) dialog.close();
 });
 window.addEventListener('message', ({data}) => {
   if (data?.type === 'close') return hide();

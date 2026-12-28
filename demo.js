@@ -39,8 +39,8 @@
   function apply(car, at = dateJST()) {
     check(balance >= car.cost, 'イベントポイントが不足しています。');
     check(!requests.some(row => row.carId === car.id), 'この車種はすでに申請済みです。');
-    const { id: carId, name, model, cost, image } = car;
-    const order = { id: ++ids.request, ...citizen, carId, name, model, cost, image,
+    const { id: carId, name, model, cost } = car;
+    const order = { id: ++ids.request, ...citizen, carId, name, model, cost,
       status: 'requested', created: at, paid: 1, revision: 0 };
     requests.unshift(order);
     balance -= cost;
@@ -50,7 +50,7 @@
 
   function stock(row, plate, at) {
     check(row.status === 'requested', 'この申請はすでに処理されています。');
-    check(!requests.some(r => r.plate === plate), 'この車両は別の申請に取り置き済みです。');
+    check(!requests.some(r => r.plate === plate), 'この車両は別の申請に割り当て済みです。');
     Object.assign(row, clerk, { plate, status:'ready', revision:row.revision+1 });
     log('stock', '入庫・譲渡承認', { ...citizen, ...clerk, requestId: row.id, carName: row.name, plate }, at);
   }
@@ -73,7 +73,8 @@
       if (!row.paid) check(balance === expectedBalance, 'ポイント残高が変更されました。再確認してください。');
       return claim(row);
     }
-    if (action === 'stock') return stock(row, text(payload.plate,15).toUpperCase());
+    // Luaと同じく半角英小文字だけを変換し、入力より長いナンバーを作らない。
+    if (action === 'stock') return stock(row, text(payload.plate,15).replace(/[a-z]/g, c => c.toUpperCase()));
     const cancel = action === 'cancel';
     const reason = cancel ? '交換申請取消' : text(payload.reason,200);
     const entry = { ...citizen, ...(!cancel ? clerk : {}), requestId:id, carName:row.name, plate:row.plate };
@@ -182,15 +183,23 @@
     return {items, next:direction ? {points:last[field], id:last.id} : last.id};
   }
 
+  function queue(before, filter) {
+    const result = page(requests, before, filter, 'cost');
+    const images = new Map(cars.map(car => [car.id, car.image]));
+    result.items = result.items.map(row => ({ ...row, image:images.get(row.carId) || '' }));
+    return result;
+  }
+
   function process(payload) {
     const { action, id, before } = payload;
     switch (action) {
       case 'home': break;
       case 'vehicleOptions': return vehicleOptions;
-      case 'queue': return page(requests, before, payload, 'cost');
+      case 'queue': return queue(before, payload);
       case 'history':
         if (payload.all) return page(ledger, before, payload, 'delta');
-        return { ...page(ledger.filter(row => row.delta !== 0), before), balance };
+        return { ...page(ledger.filter(row => row.delta !== 0), before), balance,
+          ...(payload.includeRequests && { requests }) };
       case 'request': {
         const car = cars.find(c => c.id === payload.carId);
         check(car && car.cost === payload.cost && car.name === payload.name && car.model === payload.model,
@@ -201,7 +210,7 @@
       }
       case 'stock': case 'unstock': case 'reject':
         changeRequest(payload);
-        return page(requests, undefined, payload.filter, 'cost');
+        return queue(undefined, payload.filter);
       case 'claim': case 'cancel':
         changeRequest(payload);
         break;
