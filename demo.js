@@ -25,7 +25,7 @@
   function log(kind, reason, fields, at = dateJST()) {
     ledger.unshift({
       id: ++ids.log, kind, reason, at, delta: 0,
-      actorId: ['request', 'claim'].includes(kind) ? citizen.citizenid : clerk.staffId,
+      actorId: ['request', 'claim', 'cancel'].includes(kind) ? citizen.citizenid : clerk.staffId,
       ...fields
     });
   }
@@ -40,36 +40,60 @@
     check(balance >= car.cost, 'イベントポイントが不足しています。');
     check(!requests.some(row => row.carId === car.id), 'この車種はすでに申請済みです。');
     const { id: carId, name, model, cost, image } = car;
-    const order = { id: ++ids.request, ...citizen, carId, name, model, cost, image, status: 'requested', created: at };
+    const order = { id: ++ids.request, ...citizen, carId, name, model, cost, image,
+      status: 'requested', created: at, paid: 1, revision: 0 };
     requests.unshift(order);
-    log('request', '車両交換申請', { ...citizen, requestId: order.id, carName: name }, at);
+    balance -= cost;
+    log('request', '車両交換申請', { ...citizen, requestId: order.id, carName: name, delta:-cost }, at);
     return order;
   }
 
-  function stock(id, plate, at) {
-    const row = requests.find(r => r.id === id);
-    check(row?.status === 'requested', '対象の申請が見つかりません。');
+  function stock(row, plate, at) {
+    check(row.status === 'requested', 'この申請はすでに処理されています。');
     check(!requests.some(r => r.plate === plate), 'この車両は別の申請に取り置き済みです。');
-    Object.assign(row, clerk, { plate, status: 'ready' });
-    log('stock', '入庫・譲渡承認', { ...citizen, ...clerk, requestId: id, carName: row.name, plate }, at);
+    Object.assign(row, clerk, { plate, status:'ready', revision:row.revision+1 });
+    log('stock', '入庫・譲渡承認', { ...citizen, ...clerk, requestId: row.id, carName: row.name, plate }, at);
   }
 
-  function claim(id, at) {
-    const row = requests.find(r => r.id === id);
-    check(row?.status === 'ready', '受け取り可能な申請がありません。');
-    check(balance >= row.cost, 'イベントポイントが不足しています。');
-    balance -= row.cost;
-    requests = requests.filter(r => r.id !== id);
-    log('claim', '車両交換', { ...citizen, ...clerk, requestId: id, carName: row.name, plate: row.plate, delta: -row.cost }, at);
+  function claim(row, at) {
+    check(row.status === 'ready', 'この申請は受取可能な状態ではありません。');
+    const charge = row.paid ? 0 : row.cost;
+    check(balance >= charge, 'イベントポイントが不足しています。');
+    balance -= charge;
+    requests = requests.filter(r => r.id !== row.id);
+    log('claim', '車両受取', { ...citizen, ...clerk, requestId: row.id, carName: row.name, plate: row.plate, delta: -charge }, at);
+  }
+
+  function changeRequest(payload) {
+    const {action,id,revision,expectedStatus,expectedBalance} = payload;
+    const row = requests.find(r=>r.id === id);
+    check(row, '申請が見つかりません。');
+    check(row.revision === revision, '申請内容が変更されました。再確認してください。');
+    if (action === 'claim') {
+      if (!row.paid) check(balance === expectedBalance, 'ポイント残高が変更されました。再確認してください。');
+      return claim(row);
+    }
+    if (action === 'stock') return stock(row, text(payload.plate,15).toUpperCase());
+    const cancel = action === 'cancel';
+    const reason = cancel ? '交換申請取消' : text(payload.reason,200);
+    const entry = { ...citizen, ...(!cancel ? clerk : {}), requestId:id, carName:row.name, plate:row.plate };
+    if (action === 'unstock') {
+      check(row.status === 'ready','入庫済みの申請が見つかりません。');
+      Object.assign(row,{status:'requested',revision:revision+1,plate:null,staffId:null,staffName:null});
+    } else {
+      if (cancel) check(row.status === 'requested','この申請は取り消せません。');
+      else check(row.status === expectedStatus,'申請内容が変更されました。再確認してください。');
+      requests = requests.filter(r=>r.id !== id);
+      entry.delta = row.paid ? row.cost : 0;
+      balance += entry.delta;
+    }
+    log(action,reason,entry);
   }
 
   function imageField(value, previous) {
     const image = String(value ?? previous ?? '').trim();
     if (!image) return '';
-    check(/^https:\/\//i.test(image) && Array.from(image).length <= 2048 && !/\s/.test(image), '画像にはHTTPSのURLを入力してください。');
-    let url;
-    try { url = new URL(image); } catch { throw new Error('画像URLの形式を確認してください。'); }
-    check(!url.username && !url.password, '画像URLの形式を確認してください。');
+    check(imageUrl(image), '画像は有効なHTTPSのURLを2048文字以内で入力してください。');
     return image;
   }
 
@@ -157,16 +181,15 @@
         const car = cars.find(c => c.id === payload.carId);
         check(car && car.cost === payload.cost && car.name === payload.name && car.model === payload.model,
           '車両情報が変更されました。再確認してください。');
+        check(balance === payload.expectedBalance, 'ポイント残高が変更されました。再確認してください。');
         apply(car);
         break;
       }
-      case 'stock':
-        stock(id, text(payload.plate, 15).toUpperCase());
-        window.postMessage({type:'stocked', id}, '*');
+      case 'stock': case 'unstock': case 'reject':
+        changeRequest(payload);
         return page(requests);
-      case 'claim':
-        check(balance === payload.expectedBalance, 'ポイント残高が変更されました。再確認してください。');
-        claim(id);
+      case 'claim': case 'cancel':
+        changeRequest(payload);
         break;
       case 'previewAdjust': {
         adjustment = null;
@@ -218,13 +241,15 @@
     changeBalance(200, 'ドレスアップコンテスト 優勝', onDay(-26, '22:08:12'));
     changeBalance(50, '街なかかくれんぼ 参加賞', onDay(-21, '21:51:30'));
     const delivered = apply(cars[4], onDay(-19, '18:36:13'));
-    stock(delivered.id, 'CAR001', onDay(-18, '19:03:30'));
-    claim(delivered.id, onDay(-18, '19:26:20'));
+    stock(delivered, 'CAR001', onDay(-18, '19:03:30'));
+    claim(delivered, onDay(-18, '19:26:20'));
     changeBalance(150, raceAward, onDay(-13, '23:46:29'));
     changeBalance(200, '街なかかくれんぼ 優勝', onDay(-7, '21:40:10'));
+    changeBalance(250, 'ドレスアップコンテスト 優勝', onDay(-6, '21:20:10'));
+    changeBalance(200, 'Refloria Street Race 優勝', onDay(-4, '22:50:10'));
     const reserved = apply(cars[1], onDay(-3, '20:35:10'));
     apply(cars[2], onDay(-2, '21:13:19'));
-    stock(reserved.id, 'CAR002', onDay(-1, '17:48:05'));
+    stock(reserved, 'CAR002', onDay(-1, '17:48:05'));
   }
 
   const storeKey = 'bennysEventPoints';
@@ -285,6 +310,8 @@
     const state = JSON.parse(sessionStorage.getItem(storeKey));
     if (Array.isArray(state?.cars) && state.ids && state.requests && state.ledger) {
       ({cars,requests,ledger,events,ids,balance} = state);
+      // すでに開いていたタブの未決済申請には、取消時にポイントを加算しない。
+      for (const row of requests) { row.paid ??= 0; row.revision ??= 0; }
       const sample = ledger.find(r=>r.id===6 && r.kind==='adjust' && r.delta===150);
       if (sample) sample.reason = raceAward;
     } else seed();

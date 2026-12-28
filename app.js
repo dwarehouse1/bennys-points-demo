@@ -26,8 +26,8 @@ const menus = {
 const tabIcon = { queue:'requests', catalog:'cars', schedule:'events', logs:'history' };
 let home, section, tab, page, cursors, session = 0, busy = false, toastTimer;
 let confirmAction;
-// 同じ申請が入庫後に「申請中」に戻ることはない。通知より古い一覧の応答にも適用する。
-const stocked = new Set();
+const staffActions = new Set(['stock','unstock','reject']);
+let dirty = new Set(), refreshTimer, inspected;
 // 端末内の配置を固定したまま、ゲーム画面に収まる倍率を求める。
 function fitTablet() {
   if (document.body.hidden || tablet.hidden) return;
@@ -70,7 +70,9 @@ function post(route, body) {
 }
 function hide() {
   session++;
-  stocked.clear();
+  clearTimeout(refreshTimer);
+  dirty.clear();
+  inspected = null;
   document.body.hidden = true;
   dialog.close();
   toast.hidden = true;
@@ -87,20 +89,24 @@ async function rpc(input) {
   return demo ? demo.rpc(input) : (await post('rpc', input)).json();
 }
 
-// 申請・受取が拒否されたら古い確認内容を破棄し、一覧だけを取り直す。
+// 状態の競合時は古い確認内容を破棄して最新の申請を表示する。
 async function reloadAfterError(sid, message) {
   dialog.close();
   showToast(message, true);
   if (!demo) await new Promise(resolve => setTimeout(resolve, 150)); // サーバーの連続受付制限は100ms
   if (sid !== session) return;
-  const latest = await rpc({action:'home'});
+  const staff = tab === 'queue';
+  const latest = await rpc({action:staff?'queue':'home'});
   if (sid !== session) return;
-  if (latest.ok) setHome(latest.data);
+  if (latest.ok) {
+    if (staff) { page = latest.data; cursors=[]; render(); }
+    else setHome(latest.data);
+  }
   else showToast('一覧を取得できません。更新してください。', true);
 }
 
 // 閉じた端末の応答は次に開いた画面へ反映しない。
-async function run(action, payload, onSuccess) {
+async function run(action, payload, onSuccess, background = false) {
   if (busy) return;
   const sid = session;
   setBusy(true);
@@ -110,23 +116,24 @@ async function run(action, payload, onSuccess) {
     if (sid !== session) return;
     if (!result.ok) {
       const message = result.error || '処理を完了できませんでした。';
-      if (action === 'request' || action === 'claim') await reloadAfterError(sid, message);
+      if (['request','claim','cancel'].includes(action) ||
+          (staffActions.has(action) && message === '申請内容が変更されました。再確認してください。')) {
+        await reloadAfterError(sid, message);
+      }
       else operationError(action, message);
       return;
     }
-    dialog.close();
+    if (!background) dialog.close();
     onSuccess(result.data);
   } catch {
     if (sid === session) operationError(action, '結果を取得できません。再操作の前に更新して履歴をご確認ください。');
   } finally {
-    if (sid === session) setBusy(false);
+    if (sid === session) { setBusy(false); scheduleRefresh(); }
   }
 }
 function setHome(data) {
   home = { ...data, cars:rows(data.cars), events:rows(data.events), requests:rows(data.requests) };
-  for (const req of home.requests) {
-    if (stocked.has(req.id)) req.status = 'ready';
-  }
+
   if (!home.staff && section === 'staff') {
     section = 'citizen';
     tab = 'cars';
@@ -135,7 +142,7 @@ function setHome(data) {
 }
 function save(action, payload, message) {
   run(action, payload, data => {
-    if (action === 'stock') {
+    if (staffActions.has(action)) {
       page = data;
       cursors = [];
       render();
@@ -191,21 +198,35 @@ function requestStatus(request) {
     ? '<span class="status ready">受取可能</span>'
     : '<span class="status pending">申請中</span>';
 }
-function onStocked(id) {
-  if (!home || !Number.isSafeInteger(id) || id < 1) return;
-  stocked.add(id);
-  const req = home.requests.find(r => r.id === id);
-  if (!req || req.status !== 'requested') return;
-  req.status = 'ready';
-  if (tab !== 'requests') return;
-  const scrollTop = main.scrollTop;
-  render();
-  main.scrollTop = scrollTop;
-  const status = dialog.querySelector(`[data-status-id="${id}"]`);
-  if (status) {
-    status.innerHTML = requestStatus(req);
-    dialog.querySelector('.pickup-note')?.remove();
-  }
+// 変更通知をまとめ、表示中の一覧だけを再取得する。処理中に届いた分は完了後に実行。
+function scheduleRefresh() {
+  if (!home || busy || !dirty.size) return;
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => {
+    if (!home || busy) return;
+    const queue = section === 'staff' && tab === 'queue' && dirty.has('queue');
+    const own = section === 'citizen' && dirty.has('home');
+    dirty.clear();
+    if (!queue && !own) return;
+    const scroll = main.scrollTop;
+    const opened = dialog.open && inspected;
+    const action = queue ? 'queue' : tab === 'history' ? 'history' : 'home';
+    run(action, {before:cursors.at(-1)}, data => {
+      if (queue || action === 'history') {
+        page = data;
+        if (!queue) home.balance = data.balance;
+        render();
+      } else setHome(data);
+      main.scrollTop = scroll;
+      if (!opened || !dialog.open || inspected !== opened) return;
+      const updated = (queue ? rows(page.items) : home.requests).find(r=>r.id===opened.id);
+      if (updated && opened.detail) requestDetail(updated.id);
+      else if (!updated || opened.revision !== updated.revision) {
+        dialog.close();
+        showToast('申請内容が変更されました。再確認してください。',true);
+      }
+    }, true);
+  }, 180);
 }
 // サーバーから受け取った日本時間を表示用に整形する。日時の比較・送信には元の値を使う。
 function displayDateTime(value) {
@@ -219,7 +240,9 @@ const table = (cls, headers, content, noRows) => content ?
 function imageUrl(raw) {
   try {
     const url = new URL(raw);
-    if (url.protocol === 'https:' && !url.username && !url.password) return url.href;
+    if (/^https:\/\/[^/?#]+/i.test(raw) && !/[\s\x00-\x1f\x7f\\<>"`]/.test(raw) &&
+        !/^https:\/\/[^/?#]*[@\[\]]/i.test(raw) && !url.username && !url.password &&
+        !url.hostname.includes(':') && Array.from(raw).length<=2048) return url.href;
   } catch {}
   return '';
 }
@@ -254,20 +277,20 @@ function carsScreen(edit) {
 function requestsScreen(staff) {
   const data = staff ? rows(page.items) : home.requests;
   const cars = new Map(home.cars.map(c=>[c.id,c]));
-  const headers = ['車両','申請日時', ...(staff ? ['申請者'] : []), '必要ポイント','状況',''];
+  const headers = ['車両','申請日時', ...(staff ? ['申請者'] : []), 'ポイント','状況',''];
   const contents = data.map(r => {
     const ready = r.status === 'ready';
-    const low = !staff && ready && home.balance < r.cost;
+    const low = !staff && ready && r.paid === 0 && home.balance < r.cost;
     const action = staff
-      ? (r.status === 'requested' ? btn('stock','入庫',r.id,'primary',!home.delivery) : '—')
-      : `<div class="request-actions">${btn('detail','詳細',r.id)}
-          ${ready ? btn('claim','受取',r.id,'primary',low || !home.delivery) : ''}</div>`;
+      ? (ready ? btn('unstock','入庫取消',r.id) : btn('stock','入庫',r.id,'primary',!home.delivery)) +
+        btn('reject','却下',r.id,'danger')
+      : btn('detail','詳細',r.id) + (ready ? btn('claim','受取',r.id,'primary',!home.delivery || low) : '');
     return `<tr>${carCell({...r,image:cars.get(r.carId)?.image})}
       <td>${displayDateTime(r.created)}</td>
       ${staff ? '<td>'+esc(r.citizenName || '氏名未登録')+'</td>' : ''}
-      <td class="right">${cost(r.cost)}${low ? '<small class="negative">残高不足</small>' : ''}</td>
+      <td class="right">${cost(r.cost)}${low ? '<small class="negative">残高不足</small>' : r.paid===0 ? '<small class="sub">未決済</small>' : ''}</td>
       <td class="center">${requestStatus(r)}</td>
-      <td class="center act">${action}</td></tr>`;
+      <td class="center act"><div class="request-actions">${action}</div></td></tr>`;
   }).join('');
   return heading()+warning()+table(staff?'orders queue':'orders',headers,contents,'申請はありません')+(staff?pager():'');
 }
@@ -283,20 +306,20 @@ function eventsScreen(edit) {
 }
 function historyScreen(all) {
   const contents=rows(page.items).map(r=>{
-    const title = ({stock:'入庫',request:'交換申請',claim:'車両交換',
+    const title = ({stock:'入庫',request:'交換申請',claim:'車両受取',cancel:'申請取消',reject:'申請却下',unstock:'入庫取消',
       saveCar:r.reason?.startsWith('車両追加')?'車両追加':'車両更新',deleteCar:'車両削除'})[r.kind] || r.reason;
     const delta = r.delta===0 ? '—' : `${r.delta>0?'+':''}${money(r.delta)} pt`;
     return `<tr><td>${displayDateTime(r.at)}</td>
       ${all ? '<td>'+esc(r.citizenName || '—')+'</td>' : ''}
-      <td class="reason">${esc(title)}${r.carName?'<small>'+esc(r.carName)+'</small>':''}</td>
+      <td class="reason">${esc(title)}${r.carName?'<small>'+esc(r.carName)+'</small>':''}${['reject','unstock'].includes(r.kind)?'<small>'+esc(r.reason)+'</small>':''}</td>
       <td class="right num ${r.delta>0?'positive':r.delta<0?'negative':'sub'}">${delta}</td></tr>`;
   }).join('');
   return heading()+table('history '+(all?'full':''),all?['日時','対象者','内容','増減']:['日時','内容','増減'],contents,'履歴はありません')+pager();
 }
 const field = (title, key, max, value = '', attributes = '') =>
-  `<label>${title}<input name="${key}" required maxlength="${max}" value="${esc(value)}" ${attributes}></label>`;
+  `<label>${title}<input name="${key}" required data-limit="${max}" value="${esc(value)}" ${attributes}></label>`;
 const area = (title, key, max, value = '') =>
-  `<label>${title}<textarea name="${key}" required maxlength="${max}">${esc(value)}</textarea></label>`;
+  `<label>${title}<textarea name="${key}" required data-limit="${max}">${esc(value)}</textarea></label>`;
 const amountField = (label, value) => field(label,'amount',8,value,'type="number" min="1" max="99999999" step="1"');
 function adjustScreen() {
   return heading() +
@@ -335,6 +358,7 @@ function render() {
 
 function modal(title, body, label, submit, options = {}) {
   dialog.classList.remove('zoom');
+  inspected = options.order;
   confirmAction = submit;
   dialog.innerHTML = `<form id="modal" autocomplete="off">
     <h2 id="modal-title">${esc(title)}</h2>
@@ -342,7 +366,7 @@ function modal(title, body, label, submit, options = {}) {
     <div id="modal-error" role="alert"></div>
     <div class="actions">
       ${options.remove || ''}
-      ${submit ? btn('cancel','キャンセル','','quiet') +
+      ${submit ? btn(options.backAct || 'cancel',options.back || 'キャンセル','','quiet') +
         `<button type="submit" class="${options.style || 'primary'}">${esc(label)}</button>`
         : btn('cancel','閉じる')}
     </div>
@@ -432,11 +456,11 @@ function editor(type,id,options) {
       +field('開催日時（日本時間）','starts',16,obj.starts?.replace(' ','T'),'type="datetime-local" step="60" min="1000-01-01T00:00" max="9999-12-31T23:59"')
       +area('内容','body',1200,obj.body);
   const body=fields+`<div class="edit-image"><div id="preview">${photo(obj.image,obj.name || obj.title || '',false)}</div>
-    <div><label>画像URL<input name="image" type="url" maxlength="2048" placeholder="https://" value="${esc(obj.image)}"></label>
+    <div><label>画像URL<input name="image" type="url" data-limit="2048" placeholder="https://" value="${esc(obj.image)}"></label>
     <button type="button" class="image-delete" data-act="clear-image" ${obj.image?'':'disabled'}>画像を削除</button></div></div>`;
   modal((car?'車両':'イベント')+(id?'編集':'追加'),body,'保存',values=>{
     const args={id:obj.id,...values};
-    if (args.image && !imageUrl(args.image)) return errorMessage('HTTPSの画像URLを入力してください。');
+    if (args.image && !imageUrl(args.image)) return errorMessage('画像は有効なHTTPSのURLを2048文字以内で入力してください。');
     if(car){
       const selected = selectedVehicle();
       if (!selected) return errorMessage('車種を選択してください。');
@@ -469,29 +493,55 @@ function vehicleSummary(item) {
 function reviewRequest(id) {
   const car=home.cars.find(r=>r.id===id);
   const { name, model, cost } = car;
-  modal('交換申請',vehicleSummary(car)+details([['必要ポイント',money(cost)+' pt']]),'申請',
-    ()=>save('request',{carId:id,name,model,cost},'申請しました'),{style:'apply'});
+  const expectedBalance = home.balance;
+  modal('交換申請',vehicleSummary(car)+details([['使用ポイント',money(cost)+' pt'],
+    ['申請後残高',money(expectedBalance-cost)+' pt']]),'申請',
+    ()=>save('request',{carId:id,name,model,cost,expectedBalance},'申請しました'),{style:'apply'});
 }
 function requestDetail(id) {
   const req=home.requests.find(r=>r.id===id);
+  if (!req) return;
+  const pending = req.status === 'requested';
   modal('申請詳細',vehicleSummary(req)+`<dl>
     <dt>申請日時</dt><dd>${displayDateTime(req.created)}</dd>
-    <dt>必要ポイント</dt><dd>${money(req.cost)} pt</dd>
-    <dt>状況</dt><dd data-status-id="${id}">${requestStatus(req)}</dd>
-    ${req.status === 'requested' ? '<dd class="pickup-note">車両の準備ができ次第、受取可能になります。</dd>' : ''}</dl>`);
+    <dt>${req.paid ? '支払済み' : '受取時に消費'}</dt><dd>${money(req.cost)} pt</dd>
+    <dt>状況</dt><dd>${requestStatus(req)}</dd>
+    ${pending ? '<dd class="pickup-note">車両の準備ができ次第、受取可能になります。</dd>' : ''}</dl>`,
+    null,null,{order:{...req,detail:true}, remove:pending?btn('withdraw','申請取消',id,'danger'):''});
+}
+function reviewCancel(id) {
+  const req=home.requests.find(r=>r.id===id);
+  if (!req || req.status!=='requested') return;
+  const refund = req.paid ? req.cost : 0;
+  modal('申請取消',vehicleSummary(req)+details([['返還ポイント',money(refund)+' pt']]),'取消',
+    ()=>save('cancel',{id,revision:req.revision},'申請を取り消しました'),{style:'danger',order:req,back:'戻る',backAct:'back-detail'});
 }
 function reviewClaim(id) {
   const req=home.requests.find(r=>r.id===id);
-  const expectedBalance = home.balance;
-  modal('車両受取',vehicleSummary(req)+details([['使用ポイント',money(req.cost)+' pt'],
-    ['受取後残高',money(expectedBalance-req.cost)+' pt']]),'受取',
-    ()=>save('claim',{id,expectedBalance},'受け取りました'));
+  if (!req) return;
+  const payload = {id,revision:req.revision};
+  if (!req.paid) payload.expectedBalance=home.balance;
+  const lines = req.paid ? [['支払済み',money(req.cost)+' pt']] : [['使用ポイント',money(req.cost)+' pt'],
+    ['受取後残高',money(home.balance-req.cost)+' pt']];
+  modal('車両受取',vehicleSummary(req)+details(lines),'受取',
+    ()=>save('claim',payload,'受け取りました'),{order:req});
 }
 function reviewStock(id) {
   const req=rows(page.items).find(r=>r.id===id);
   modal('車両入庫',vehicleSummary(req)+details([['申請者',req.citizenName||'氏名未登録']])
     +field('車両ナンバー','plate',15,demo?'EVT'+String(id).padStart(4,'0'):''),
-    '譲渡承認',({plate})=>save('stock',{id,plate},'入庫しました'));
+    '譲渡承認',({plate})=>save('stock',{id,plate,revision:req.revision},'入庫しました'),{order:req});
+}
+function reviewDecision(action,id) {
+  const req=rows(page.items).find(r=>r.id===id);
+  const reject = action === 'reject';
+  const lines = [['申請者',req.citizenName||'氏名未登録']];
+  if (req.plate) lines.push(['車両ナンバー',req.plate]);
+  if (reject) lines.push(['返還ポイント',money(req.paid ? req.cost : 0)+' pt']);
+  else lines.push(['取消後の状況','申請中']);
+  modal(reject?'申請却下':'入庫取消',`<h3>${esc(req.name)}</h3>`+details(lines)+area('理由','reason',200),
+    reject?'却下':'入庫取消',({reason})=>save(action,{id,revision:req.revision,expectedStatus:req.status,reason},
+      reject?'申請を却下しました':'入庫を取り消しました'),{style:'danger',order:req,back:reject?'キャンセル':'戻る'});
 }
 document.addEventListener('submit', event => {
   event.preventDefault();
@@ -500,6 +550,9 @@ document.addEventListener('submit', event => {
   for (const [key, raw] of new FormData(event.target)) {
     const value = raw.trim();
     if (!value && key !== "image") return errorMessage('空欄または空白のみの項目があります。');
+    const max = Number(event.target.elements.namedItem(key)?.dataset.limit);
+    if (max && Array.from(value).length > max) return errorMessage(key === 'image'
+      ? '画像URLは2048文字以内で入力してください。' : '未入力または文字数の上限を超えています。');
     values[key] = value;
   }
   if (event.target.id === 'adjust') previewPoints(values);
@@ -513,6 +566,7 @@ document.addEventListener('click', event => {
   if (busy) return;
   toast.hidden = true;
   switch (act) {
+    case 'back-detail': requestDetail(inspected.id); break;
     case 'cancel': dialog.close(); break;
     case 'clear-image':
       dialog.querySelector('[name="image"]').value='';
@@ -539,6 +593,8 @@ document.addEventListener('click', event => {
     case 'detail': requestDetail(number(id)); break;
     case 'claim': reviewClaim(number(id)); break;
     case 'stock': reviewStock(number(id)); break;
+    case 'withdraw': reviewCancel(number(id)); break;
+    case 'reject': case 'unstock': reviewDecision(act,number(id)); break;
     case 'edit-car': run('vehicleOptions',{},options=>editor('car',number(id),options)); break;
     case 'edit-event': editor('event',number(id)); break;
     case 'delete-car': confirmDelete(true,number(id)); break;
@@ -553,7 +609,13 @@ document.addEventListener('keydown', event => {
 });
 window.addEventListener('message', ({data}) => {
   if (data?.type === 'close') return hide();
-  if (data?.type === 'stocked') return onStocked(data.id);
+  if (data?.type === 'changed') {
+    if (home && ['home','queue'].includes(data.scope)) {
+      dirty.add(data.scope);
+      scheduleRefresh();
+    }
+    return;
+  }
   if (data?.type !== 'open' || !data.data) return;
   hide();
   section = 'citizen';
