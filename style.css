@@ -46,17 +46,36 @@ button.icon { display: grid; place-items: center; width: 2.66rem; height: 2.66re
 button svg { width: 1.32em; height: 1.32em; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none }
 :focus-visible { outline: 2px solid var(--rust); outline-offset: 1px }
 
-/* タブレット本体 */
+/* タブレットの金属枠。表示領域は縁の幅にかかわらず1280×678。 */
 #tablet {
-  position: relative; width: 1298px; height: 696px; border-radius: 25px;
-  border: 9px solid var(--paper-dark); background: var(--page); overflow: hidden;
+  --bezel: 22px;
+  --screen-radius: 17px;
+  --rim: 3px;
+  position: relative; isolation: isolate; overflow: hidden;
   display: flex; flex-direction: column;
+  width: calc(1280px + 2 * var(--bezel));
+  height: calc(678px + 2 * var(--bezel));
+  padding: var(--bezel);
+  border-radius: calc(var(--screen-radius) + var(--bezel));
+  background: linear-gradient(133deg, #8b847b, #f4ead7 9%, #9c978f 33%, #d1ccc2 58%, #69645e 82%, #c2baad);
+  box-shadow: inset 0 1px 1px #fff8e9, inset 0 -1px 2px #504a42;
+}
+
+/* ガラス面と上辺中央のカメラ */
+#tablet::before {
+  content: ""; position: absolute; inset: var(--rim); z-index: -1;
+  border-radius: calc(var(--screen-radius) + var(--bezel) - var(--rim));
+  background:
+    radial-gradient(circle at 50% calc(var(--bezel) / 2 - var(--rim)),
+      #506073 0.7px, #192632 1.5px, #0c0d0f 2.8px, #444548 3.6px, #111113 4.2px, transparent 5px),
+    linear-gradient(132deg, #302f2e, #1c1c1d 26%, #161617 63%, #252424);
+  box-shadow: inset 0 0 0 1px #111113, inset 0 2px 1px #ffffff30;
 }
 #tablet[aria-busy=true] { cursor: progress }
 header, .brand, .tools, nav button, .heading, .bar, .actions, .inline, .row { display: flex; align-items: center; gap: .68rem }
 
 /* ヘッダーと店舗ロゴ */
-header { padding: .55rem 1.7rem; background: var(--paper); border-bottom: 1px solid var(--line); flex: none }
+header { border-radius: var(--screen-radius) var(--screen-radius) 0 0; padding: .55rem 1.7rem; background: var(--paper); border-bottom: 1px solid var(--line); flex: none }
 .brand { gap: .8rem; padding-inline-end: .4rem; white-space: nowrap }
 .brand img { width: 2.7rem; height: 2.7rem; object-fit: contain }
 .brand span {
@@ -94,7 +113,7 @@ header { padding: .55rem 1.7rem; background: var(--paper); border-bottom: 1px so
 }
 
 /* サイドメニューとポイント残高 */
-.layout { flex:1; display:grid; grid-template-columns:22% minmax(0,1fr); min-height:0 }
+.layout { border-radius:0 0 var(--screen-radius) var(--screen-radius); overflow:hidden; background:var(--page); flex:1; display:grid; grid-template-columns:22% minmax(0,1fr); min-height:0 }
 aside {
   display:flex; flex-direction:column; padding:1.25rem 1.05rem; gap:1.15rem;
   background:var(--paper); border-right:1px solid var(--rule); overflow:auto;
@@ -290,7 +309,7 @@ label { font-size: .98rem; color: var(--ink); min-width: 0 }
 dialog { padding: 1.75rem; width: 36rem; background: var(--ivory); color: var(--ink); border: 1px solid var(--rule); border-radius: 15px; overflow-wrap: anywhere; max-height: 630px }
 /* ダイアログの背面は端末内だけを覆い、ゲーム画面には色を重ねない。 */
 dialog::backdrop { background: transparent }
-#tablet:has(dialog[open])::after { content: ""; position: absolute; inset: 0; background: #957c5659; pointer-events: none }
+#tablet:has(dialog[open])::after { content: ""; position: absolute; inset: var(--bezel); border-radius: var(--screen-radius); background: #957c5659; pointer-events: none }
 dialog .actions { margin-top: .45rem }
 dialog .actions button { font-size: 1rem }
 dialog .actions button[type=submit] { min-width:6rem }
@@ -307,7 +326,7 @@ dd { margin: 0; text-align: right; white-space: pre-wrap }
 .pickup-note { grid-column:1/-1; text-align:left; color:var(--muted); padding-top:.7rem; border-top:1px solid var(--line) }
 
 /* 一時通知と入力エラー */
-#toast { position: absolute; left: 50%; transform: translateX(-50%); bottom: 1.5rem; text-align: center; background: #e5f3e6; border-radius: 10px; padding: .85rem 1.4rem; color: var(--positive); box-shadow: 0 6px 24px #74532e45; font-weight: 600; pointer-events: none; overflow-wrap: anywhere }
+#toast { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--bezel) + .85rem); text-align: center; background: #e5f3e6; border-radius: 10px; padding: .85rem 1.4rem; color: var(--positive); box-shadow: 0 6px 24px #74532e45; font-weight: 600; pointer-events: none; overflow-wrap: anywhere }
 #toast.error, #modal-error { color: var(--negative); background: #fce3d9 }
 #modal-error:not(:empty) { padding: .65rem .85rem; border-radius: 7px }
 #modal-error:empty { display: none }
