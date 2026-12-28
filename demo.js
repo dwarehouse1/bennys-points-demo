@@ -2,12 +2,15 @@
 (() => {
   'use strict';
   const citizen = { citizenid: 'AN10482', citizenName: '青山 凪' };
+  const serverId = 20;
   const clerk = { staffId: 'STAFF01', staffName: '高瀬 玲' };
   const day = 86400000;
   const dateJST = (ms = Date.now()) => new Date(ms + 9 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
   const onDay = (offset, time) => dateJST(Date.now() + day * offset).slice(0, 10) + ' ' + time;
   const pageSize = 30;
   let cars, requests, ledger, events, ids, balance;
+  // 確認中の取引は保存しない。初期化後にも同じ確認番号を再利用しない。
+  let adjustment, serial = 0;
   const check = (ok, msg) => { if (!ok) throw new Error(msg); };
   const text = (value, max) => {
     const s = typeof value === 'string' ? value.trim() : '';
@@ -154,12 +157,26 @@
         check(balance === payload.expectedBalance, 'ポイント残高が変更されました。再確認してください。');
         claim(id);
         break;
-      case 'adjust':
-        check(text(payload.citizenid, 50).toUpperCase() === citizen.citizenid, '指定された市民が見つかりません。');
+      case 'previewAdjust': {
+        adjustment = null;
+        check(Number.isInteger(payload.serverId) && payload.serverId > 0 && payload.serverId <= 9999999999,
+          'IDは1以上、10桁以内の半角数字で入力してください。');
+        check(payload.serverId === serverId, '指定したIDはオフラインです。');
         check(typeof payload.delta === 'number', 'ポイント数を確認してください。');
         amount(Math.abs(payload.delta));
-        changeBalance(payload.delta, text(payload.reason, 200));
+        adjustment = {
+          serverId, citizenName: citizen.citizenName, delta: payload.delta,
+          reason: text(payload.reason, 200), confirmationId: ++serial
+        };
+        return adjustment;
+      }
+      case 'adjust': {
+        check(adjustment && adjustment.confirmationId === payload.confirmationId, '入力内容を再確認してください。');
+        const { delta, reason } = adjustment;
+        adjustment = null;
+        changeBalance(delta, reason);
         break;
+      }
       case 'saveCar': case 'deleteCar': editCar(payload); break;
       case 'saveEvent': case 'deleteEvent': editEvent(payload); break;
       default: throw new Error('この操作には対応していません。');
@@ -168,6 +185,7 @@
   }
 
   function seed() {
+    adjustment = null;
     cars = [
       { id: 1, model: 'kanjosj', name: 'Kanjo SJ', cost: 200, image: 'https://sigukoma.github.io/benny-catalog/images/Kanjo%20SJ.png' },
       { id: 2, model: 'issi7', name: 'Issi Sport', cost: 300, image: 'https://sigukoma.github.io/benny-catalog/images/Issi%20Sport.png' },
@@ -261,7 +279,7 @@
     else seed();
   } catch { seed(); }
   window.bennyDemo = {
-    citizenId: citizen.citizenid,
+    serverId,
     get view() { return location.hash === '#staff' ? 'staff' : 'citizen'; },
     set view(name) { history.replaceState(null, '', '#' + name); },
     get availableHeight() { return Math.max(1, window.innerHeight - controls.offsetHeight - 38); },
@@ -270,6 +288,7 @@
       catch (err) { return { ok: false, error: err.message }; }
     },
     close() {
+      adjustment = null;
       tablet.hidden = controls.hidden = true;
       reopen.hidden = document.body.hidden = false;
       reopen.focus();

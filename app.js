@@ -39,6 +39,9 @@ window.addEventListener('resize', fitTablet);
 function setBusy(value) {
   busy = value;
   tablet.setAttribute('aria-busy', String(value));
+  // 照合中にIDや増減内容が書き換わると、確認した相手や金額を取り違える。
+  const form = $('#adjust');
+  if (form) for (const field of form.elements) field.disabled = value;
   if (dialog.open && dialog.querySelector('[type=submit]')) dialog.querySelector('[type=submit]').disabled = value;
 }
 function showToast(message, error = false) {
@@ -51,6 +54,13 @@ function showToast(message, error = false) {
 function errorMessage(message) {
   if (dialog.open) $('#modal-error').textContent = message;
   else showToast(message, true);
+}
+function operationError(action, message) {
+  if (action === 'adjust') {
+    confirmAction = null;
+    dialog.close();
+  }
+  errorMessage(message);
 }
 function post(route, body) {
   return fetch(`https://${GetParentResourceName()}/${route}`, {
@@ -101,13 +111,13 @@ async function run(action, payload, onSuccess) {
     if (!result.ok) {
       const message = result.error || '処理を完了できませんでした。';
       if (action === 'request' || action === 'claim') await reloadAfterError(sid, message);
-      else errorMessage(message);
+      else operationError(action, message);
       return;
     }
     dialog.close();
     onSuccess(result.data);
   } catch {
-    if (sid === session) errorMessage('結果を取得できません。再操作の前に更新して履歴をご確認ください。');
+    if (sid === session) operationError(action, '結果を取得できません。再操作の前に更新して履歴をご確認ください。');
   } finally {
     if (sid === session) setBusy(false);
   }
@@ -288,7 +298,7 @@ const amountField = (label, value) => field(label,'amount',8,value,'type="number
 function adjustScreen() {
   return heading() +
     `<form id="adjust" autocomplete="off" class="form">
-      ${field('市民ID','citizenid',50,demo?.citizenId)}
+      <label>ID<input name="serverId" required type="text" inputmode="numeric" pattern="[0-9]{1,10}" value="${esc(demo?.serverId)}"></label>
       <div class="inline"><label>区分<select name="sign"><option value="1">付与</option><option value="-1">消費</option></select></label>
         ${amountField('ポイント数（pt）')}</div>
       ${area('理由','reason',200)}
@@ -337,12 +347,22 @@ function modal(title, body, label, submit, options = {}) {
   if (!dialog.open) dialog.showModal();
 }
 const details = entries => `<dl>${entries.map(([label,value]) => `<dt>${label}</dt><dd>${esc(value)}</dd>`).join('')}</dl>`;
-function reviewPoints(values) {
-  const delta = number(values.sign) * number(values.amount);
+function previewPoints(values) {
+  const serverId = number(values.serverId);
+  if (!/^[0-9]{1,10}$/.test(values.serverId) || serverId < 1) {
+    return errorMessage('IDは1以上、10桁以内の半角数字で入力してください。');
+  }
+  run('previewAdjust', {
+    serverId,
+    delta: number(values.sign) * number(values.amount),
+    reason: values.reason
+  }, reviewPoints);
+}
+function reviewPoints({serverId, citizenName, delta, reason, confirmationId}) {
   const op = delta > 0 ? '付与' : '消費';
   modal(`ポイント${op}`,details([
-    ['市民ID',values.citizenid],['増減',`${delta > 0 ? '+' : ''}${money(delta)} pt`],['理由',values.reason]
-  ]),op,() => save('adjust',{citizenid:values.citizenid,delta,reason:values.reason},`ポイントを${op}しました。`));
+    ['ID',serverId],['氏名',citizenName],['増減',`${delta > 0 ? '+' : ''}${money(delta)} pt`],['理由',reason]
+  ]),op,() => save('adjust',{confirmationId},`ポイントを${op}しました。`));
 }
 function editor(type,id) {
   const car=type==='car';
@@ -366,6 +386,9 @@ function editor(type,id) {
     save(car?'saveCar':'saveEvent',args,'保存しました');
   },{remove:id?btn('delete-'+type,'削除',id,'danger'):''});
 }
+dialog.addEventListener('close',()=>{
+  if (!dialog.open) confirmAction = null;
+});
 dialog.addEventListener('input',event=>{
   if(event.target.name==='image') dialog.querySelector('[data-act="clear-image"]').disabled=!event.target.value;
 });
@@ -416,8 +439,8 @@ document.addEventListener('submit', event => {
     if (!value && key !== "image") return errorMessage('空欄または空白のみの項目があります。');
     values[key] = value;
   }
-  if (event.target.id === 'adjust') reviewPoints(values);
-  else if (event.target.id === 'modal' && confirmAction) confirmAction(values);
+  if (event.target.id === 'adjust') previewPoints(values);
+  else if (event.target.id === 'modal' && dialog.open && confirmAction) confirmAction(values);
 });
 document.addEventListener('click', event => {
   const button = event.target.closest('[data-act]');
