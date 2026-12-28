@@ -79,21 +79,44 @@ header { padding: .55rem 1.7rem; background: var(--panel); border-bottom: 1px so
   cursor: default;
 }
 
+/* カタログと共通の用紙色・文字色 */
+:root {
+  --paper: #f3ead8;
+  --paper-dark: #e6d8be;
+  --ink: #2a2118;
+  --muted: #6b5a47;
+  --rust: #7c3f24;
+  --rule: #b8a382;
+  --ivory: #fffdf9;
+}
+aside, .vehicle-catalog { color-scheme:light; color:var(--ink); --sub:var(--muted) }
+aside :focus-visible, .vehicle-catalog :focus-visible { outline-color:var(--rust) }
+
 /* サイドメニューとポイント残高 */
-.layout { flex: 1; display: grid; grid-template-columns: 22% minmax(0,1fr); min-height: 0 }
-aside { display: flex; flex-direction: column; padding: 1rem 1.05rem; gap: 1rem; background: var(--panel); overflow: auto }
-.card { position:relative; color:#fff6ef; padding:1rem; background:#822f30; border:1px solid #b4514c; border-radius:10px; isolation:isolate; overflow:hidden; flex:none }
-.card::before,.card::after { position:absolute; content:""; width:18%; top:-15%; height:136%; transform:skew(-25deg); background:#b24741; right:4%; z-index:-1 }
-.card::after { right:-8%; width:9%;background:#cf594c }
+.layout { flex:1; display:grid; grid-template-columns:22% minmax(0,1fr); min-height:0 }
+aside {
+  display:flex; flex-direction:column; padding:1.25rem 1.05rem; gap:1.15rem;
+  background:var(--paper); border-right:1px solid var(--rule); overflow:auto;
+}
+.card {
+  position:relative; isolation:isolate; overflow:hidden; flex:none; padding:1.15rem;
+  border-radius:7px; background:var(--ink); color:var(--paper);
+}
+.card::before,.card::after {
+  position:absolute; content:""; width:17%; top:-18%; height:142%; transform:skew(-25deg);
+  background:#60351f; right:6%; z-index:-1;
+}
+.card::after { right:-8%; width:10%; background:#965535 }
 .balance-title { font-weight:600; font-size:.94rem }
-.points { margin:.4rem 0 0; font-weight:600; font-size:1.2rem; line-height:1.2; overflow-wrap:anywhere }
-.points b { font-size:2rem; letter-spacing:-.03em }
+.points { margin:.45rem 0 0; font-weight:600; font-size:1.2rem; line-height:1.2; overflow-wrap:anywhere }
+.points b { font-size:2.05rem; letter-spacing:-.03em; color:var(--ivory) }
 .points b.long { font-size:1.6rem }
 nav { display:grid; gap:.36rem }
-nav button { background:transparent; width:100%; gap:.84rem; padding:.97rem 1rem; color:#c3c4cc; font-weight:500; text-align:left }
-nav button[aria-current=page] { color:#fff; background:#303137; box-shadow:inset 3px 0 #ed7965; border-radius:4px; font-weight:650 }
-nav button[aria-current=page] svg { color:#ff9383 }
-.count { margin-left:auto; border-radius:4px; min-width:1.62rem; padding:.1rem .4rem; text-align:center; color:#ebebeb; background:#44444d; font-size:.84rem }
+nav button { background:transparent; width:100%; gap:.84rem; padding:.98rem 1rem; border-radius:5px; font-weight:600; text-align:left }
+nav button:not([aria-current]):hover { background:var(--paper-dark) }
+nav button[aria-current=page], nav button[aria-current=page]:hover { color:var(--ivory); background:var(--rust) }
+.count { margin-left:auto; border-radius:4px; min-width:1.62rem; padding:.1rem .4rem; text-align:center; color:var(--ink); background:var(--paper-dark); font-size:.86rem }
+[aria-current=page] .count { background:var(--ivory); color:var(--rust) }
 
 /* 画面見出しと検索条件 */
 main { min-width: 0; overflow: auto; padding: 1rem 1.38rem; outline: none !important }
@@ -129,9 +152,64 @@ th { padding-block:.65rem; background:#25262c; font-size:.88rem; font-weight:550
 td { border-top:1px solid var(--line) }
 tr:hover td { background:#222329 }
 
-/* 車両一覧・申請状況・交換申請の列幅 */
-.vehicles th:nth-child(2) { width:18%; text-align:right }
-.vehicles th:last-child { width:16%; text-align:center }
+/* 車両一覧の見出し・検索条件 */
+main.vehicle-catalog {
+  display:flex; flex-direction:column; background:#fbf6eb;
+  padding:1.2rem 1.4rem 1rem;
+}
+.vehicle-catalog .heading { flex:none; margin-bottom:1.1rem }
+.vehicle-catalog .notice { margin:0 0 .8rem; color:#70320f; background:#f7e7c6; border-color:var(--rust) }
+.vehicle-catalog .empty { border-color:var(--rule) }
+.vehicle-catalog :is(input,select,button:not(.photo)) {
+  color:var(--ink); background:var(--ivory); border-color:var(--rule); border-radius:5px;
+}
+.vehicle-catalog #filters input::placeholder { color:var(--muted) }
+.vehicle-catalog button:not(.photo):hover:not(:disabled) { background:var(--paper-dark) }
+.vehicle-catalog button.quiet { background:transparent; border-color:transparent; color:var(--muted) }
+.vehicle-catalog button:is(.apply,.primary) { background:var(--rust); border-color:var(--rust); color:var(--ivory) }
+.vehicle-catalog button:is(.apply,.primary):hover:not(:disabled) { background:#5d2d18 }
+.vehicle-catalog button.apply:disabled { background:#e9e3da; border-color:#e9e3da; color:#786d60 }
+
+/* 掲載車両の写真・車名・必要ポイント */
+.vehicle-grid {
+  flex:1 0 auto; display:grid; gap:1rem;
+  grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:repeat(2,1fr);
+}
+.vehicle-card {
+  display:grid; grid-template-columns:54% minmax(0,1fr); min-height:0;
+  background:var(--ivory); border:1px solid #cdbda2; border-radius:8px; overflow:hidden;
+}
+.vehicle-card .photo {
+  width:100%; height:100%; min-height:0; aspect-ratio:auto; border-radius:0;
+  background:#e7dece; color:var(--muted);
+}
+.vehicle-card .photo img { object-position:center; object-fit:cover }
+.vehicle-card .missing { color:#937f65 }
+.vehicle-card .missing svg { width:2.6rem; height:2.6rem }
+.vehicle-info {
+  display:flex; flex-direction:column; justify-content:center; gap:1rem; padding:1.35rem; min-width:0;
+}
+.vehicle-info .name { font-size:1.36rem; font-weight:700; line-height:1.3; letter-spacing:-.015em }
+.vehicle-cost { padding-top:.85rem; border-top:1px solid var(--paper-dark); line-height:1.25 }
+.vehicle-cost .num { color:var(--rust); font-size:1.65rem; font-weight:700 }
+.vehicle-cost .num span { color:inherit; font-size:1rem; font-weight:600 }
+.vehicle-cost .negative { color:#9b3022 }
+.vehicle-info button { width:100%; min-height:2.75rem; margin-top:.35rem }
+/* 長い車名も省略せず、残高不足とボタンの領域を確保 */
+.vehicle-info.compact { padding:.65rem .9rem; gap:.4rem }
+.vehicle-info.compact .name { font-size:1rem; line-height:1.3 }
+.vehicle-info.compact .vehicle-cost { padding-top:.4rem }
+.vehicle-info.compact .num { font-size:1.35rem }
+.vehicle-info.compact .negative { margin-top:0 }
+.vehicle-info.compact button { margin-top:.1rem; min-height:2.45rem; padding:.35rem .7rem }
+.vehicle-pager {
+  display:flex; align-items:center; justify-content:center; gap:1.1rem; padding-top:.8rem;
+  font-size:.94rem; font-weight:600; color:var(--muted);
+}
+.vehicle-pager button { padding:.4em 1.3em }
+.vehicle-pager span { min-width:3em; text-align:center }
+
+/* 申請状況・交換申請の列幅 */
 .orders th:nth-child(2) { width:19% }
 .orders th:nth-child(3) { width:14%; text-align:right }
 .orders th:nth-child(4) { width:13%; text-align:center }

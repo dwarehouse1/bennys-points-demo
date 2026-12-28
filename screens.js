@@ -18,6 +18,8 @@ import {
 } from './components.js';
 
 const LARGE_BALANCE = 1_000_000;
+const VEHICLES_PER_PAGE = 4;
+const COMPACT_NAME_LENGTH = 18;
 
 /** 市民用・スタッフ用のメニューとアイコン */
 const icons = {
@@ -83,28 +85,58 @@ function visibleCars({ filters, tab, home }) {
   return cars;
 }
 
+/** 車両のページ分割（検索と並べ替えは全掲載車両が対象） */
+export function vehiclePage(view) {
+  const cars = visibleCars(view);
+  const total = Math.max(1, Math.ceil(cars.length / VEHICLES_PER_PAGE));
+  const index = Math.min(view.cursors.length + 1, total);
+  const start = (index - 1) * VEHICLES_PER_PAGE;
+  return {
+    items: cars.slice(start, start + VEHICLES_PER_PAGE),
+    index,
+    total,
+    next: index < total ? index + 1 : null,
+  };
+}
+
+/** 車両一覧のページ送り */
+function vehiclePager({ index, total }) {
+  if (total <= 1) return '';
+  return `<div class="vehicle-pager">
+    ${btn('prev', '前へ', '', '', index === 1)}
+    <span aria-live="polite">${index} / ${total}</span>
+    ${btn('next', '次へ', '', '', index === total)}
+  </div>`;
+}
+
 /** 車両交換・交換車両の一覧画面 */
 function carsScreen(view) {
-  const { home, tab } = view;
+  const { home, tab, page } = view;
   const edit = tab === 'catalog';
   const activeCars = new Set(home.requests.map((r) => r.carId));
-  const contents = visibleCars(view)
+  const contents = page.items
     .map((car) => {
       const pending = activeCars.has(car.id);
       const low = !edit && !pending && home.balance < car.cost;
+      const compact = Array.from(car.name).length > COMPACT_NAME_LENGTH;
       const button = edit
         ? btn('edit-car', '編集', car.id)
         : btn('apply', '申請', car.id, 'apply', pending || low || !home.delivery);
-      return `<tr>${carCell(car)}
-      <td class="right">${cost(car.cost)}${low ? '<small class="negative">残高不足</small>' : ''}</td>
-      <td class="center act">${button}</td></tr>`;
+      return `<article class="vehicle-card">
+        ${photo(car.image, car.name)}
+        <div class="vehicle-info${compact ? ' compact' : ''}">
+          <h2 class="name">${esc(car.name)}</h2>
+          <div class="vehicle-cost">${cost(car.cost)}${low ? '<small class="negative">残高不足</small>' : ''}</div>
+          ${button}
+        </div>
+      </article>`;
     })
     .join('');
-  const headers = ['車両', '必要ポイント', ''];
   return (
     heading(view, searchBar(view) + (edit ? btn('edit-car', '追加', '', 'primary') : '')) +
     (edit ? '' : warning(view)) +
-    table('vehicles', headers, contents, noResults(view, '交換車両はありません'))
+    (contents ? `<div class="vehicle-grid">${contents}</div>` : empty(noResults(view, '交換車両はありません'))) +
+    vehiclePager(page)
   );
 }
 
@@ -234,5 +266,6 @@ export function render(view) {
     })
     .join('');
   main.innerHTML = screens[tab](view);
+  main.classList.toggle('vehicle-catalog', screens[tab] === carsScreen);
   main.scrollTop = 0;
 }

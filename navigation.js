@@ -1,6 +1,6 @@
 import { isStaffAction } from './rules.js';
 import { $, main, dialog, rows, showToast, fitTablet, toast } from './components.js';
-import { menus, render as drawScreen } from './screens.js';
+import { menus, render as drawScreen, vehiclePage } from './screens.js';
 import { createApi } from './api.js';
 import { createDialogs } from './dialogs.js';
 
@@ -24,6 +24,11 @@ export function createNavigation(demo) {
     return { home, section, tab, page, cursors, lastReason, filters, demoServerId: demo?.serverId };
   }
   function render() {
+    if (tab === 'cars' || tab === 'catalog') {
+      page = vehiclePage(current());
+      // 最終ページの最後の車両を削除した場合は、残っているページに戻す。
+      cursors.length = page.index - 1;
+    }
     drawScreen(current());
   }
 
@@ -163,7 +168,8 @@ export function createNavigation(demo) {
     const scroll = main.scrollTop;
     const opened = dialogs.currentOrder;
     const action = queue ? 'queue' : tab === 'history' ? 'history' : 'home';
-    const payload = { ...(queue && filters.queue), before: cursors.at(-1) };
+    const payload = { ...(queue && filters.queue) };
+    if (action !== 'home') payload.before = cursors.at(-1);
     // 履歴のページは維持し、次に申請状況を開くときのために本人の申請も同時に更新する。
     if (action === 'history') payload.includeRequests = true;
     run(
