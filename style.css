@@ -118,7 +118,7 @@ tr:hover td { background:#222329 }
 .flex { flex:1; min-width:0 }
 .right { text-align:right }
 .center { text-align:center }
-.name { font-size:1.12rem; font-weight:650 }
+.name { min-width:0; overflow-wrap:anywhere; font-size:1.12rem; font-weight:650 }
 .num { font-weight:620; font-size:1.12rem; white-space:nowrap }
 .num span { font-size:.84em; font-weight:500; color:var(--sub) }
 .status { display:inline-flex; align-items:center; gap:.5em; color:#b5b7c0; font-size:.95rem; white-space:nowrap; font-weight:550 }
@@ -148,6 +148,7 @@ button.image-delete { color:#ffa697; background:transparent; padding:0; margin:.
 .vehicle-picker option { padding:.4rem .65rem; border-radius:4px }
 .vehicle-picker option:checked { color:var(--text); background:linear-gradient(#374861,#374861) }
 .vehicle-picker option:disabled { color:var(--sub) }
+#modal:has(.vehicle-picker):has(#modal-error:not(:empty)) { gap:.8rem }
 dialog.zoom { width:830px; padding:1rem }
 .zoom .bar { justify-content:space-between; margin-bottom:.8rem }
 .zoom .photo { width:100%; max-height:495px; background:#101115 }

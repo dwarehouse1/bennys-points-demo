@@ -79,7 +79,8 @@
     ['brioso2','Brioso 300','Grotti'], ['granger2','Granger 3600LX','Declasse'],
     ['blista','Blista Hatchback','Dinka'], ['comet6','Comet S2','Pfister'],
     ['adder','Adder','Truffade'], ['sultan','Sultan','Karin'],
-    ['elegy2','Elegy RH8','Annis'], ['futogtx','Futo GTX','Karin']
+    ['elegy2','Elegy RH8','Annis'], ['futogtx','Futo GTX','Karin'],
+    ['rt_modcar','Custom Coupe','RT']
   ].map(([model,name,brand]) => ({model,name,brand}));
 
   function editCar(payload) {
@@ -194,6 +195,7 @@
     return home();
   }
 
+  const raceAward = 'Refloria Street Race 準優勝';
   function seed() {
     adjustment = null;
     cars = [
@@ -221,7 +223,7 @@
     const delivered = apply(cars[4], onDay(-19, '18:36:13'));
     stock(delivered.id, 'CAR001', onDay(-18, '19:03:30'));
     claim(delivered.id, onDay(-18, '19:26:20'));
-    changeBalance(150, 'ナイトレース 準優勝', onDay(-13, '23:46:29'));
+    changeBalance(150, raceAward, onDay(-13, '23:46:29'));
     changeBalance(200, '街なかかくれんぼ 優勝', onDay(-7, '21:40:10'));
     const reserved = apply(cars[1], onDay(-3, '20:35:10'));
     apply(cars[2], onDay(-2, '21:13:19'));
@@ -284,9 +286,11 @@
   }
   try {
     const state = JSON.parse(sessionStorage.getItem(storeKey));
-    if (Array.isArray(state?.cars) && state.ids && state.requests && state.ledger)
+    if (Array.isArray(state?.cars) && state.ids && state.requests && state.ledger) {
       ({cars,requests,ledger,events,ids,balance} = state);
-    else seed();
+      const sample = ledger.find(r=>r.id===6 && r.kind==='adjust' && r.delta===150);
+      if (sample) sample.reason = raceAward;
+    } else seed();
   } catch { seed(); }
   window.bennyDemo = {
     serverId,

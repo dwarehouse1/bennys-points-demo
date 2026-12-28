@@ -247,14 +247,14 @@ function carsScreen(edit) {
       <td class="right">${cost(car.cost)}${low ? '<small class="negative">残高不足</small>' : ''}</td>
       <td class="center act">${button}</td></tr>`;
   }).join('');
-  const headers = ['車両','必要ポイント','操作'];
+  const headers = ['車両','必要ポイント',''];
   return heading(edit ? btn('edit-car','追加','','primary') : '') + (edit?'':warning()) +
     table('vehicles',headers,contents,'交換車両はありません');
 }
 function requestsScreen(staff) {
   const data = staff ? rows(page.items) : home.requests;
   const cars = new Map(home.cars.map(c=>[c.id,c]));
-  const headers = ['車両','申請日時', ...(staff ? ['申請者'] : []), '必要ポイント','状況','操作'];
+  const headers = ['車両','申請日時', ...(staff ? ['申請者'] : []), '必要ポイント','状況',''];
   const contents = data.map(r => {
     const ready = r.status === 'ready';
     const low = !staff && ready && home.balance < r.cost;
@@ -468,7 +468,7 @@ function requestDetail(id) {
     <dt>申請日時</dt><dd>${displayDateTime(req.created)}</dd>
     <dt>必要ポイント</dt><dd>${money(req.cost)} pt</dd>
     <dt>状況</dt><dd data-status-id="${id}">${requestStatus(req)}</dd>
-    ${req.status === 'requested' ? '<dd class="pickup-note">車両の準備ができ次第、受け取れます。</dd>' : ''}</dl>`);
+    ${req.status === 'requested' ? '<dd class="pickup-note">車両の準備ができ次第、受取可能になります。</dd>' : ''}</dl>`);
 }
 function reviewClaim(id) {
   const req=home.requests.find(r=>r.id===id);
