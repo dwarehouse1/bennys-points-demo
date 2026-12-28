@@ -36,7 +36,7 @@ button svg { width: 1.32em; height: 1.32em; stroke: currentColor; fill: none; st
 #tablet[aria-busy=true] { cursor: progress }
 header, .brand, .tools, nav button, .heading, .bar, .actions, .inline, .row { display: flex; align-items: center; gap: .68rem }
 header { padding: .55rem 1.7rem; background: var(--panel); border-bottom: 1px solid var(--line); flex: none }
-.brand { gap: .8rem; white-space: nowrap }
+.brand { gap: .8rem; padding-inline-end: .4rem; white-space: nowrap }
 .brand img { width: 2.7rem; height: 2.7rem; object-fit: contain }
 .brand span {
   position: relative; transform: skewX(-12deg); padding-bottom: 3px;
