@@ -1,16 +1,24 @@
-// Public browser preview. Only this tab's data, without server communication.
+/** 共有デモ専用のタブ内データ管理 */
 (() => {
   'use strict';
+
+  /** 市民・ログインID・スタッフの試用データ */
   const citizen = { citizenid: 'AN10482', citizenName: '青山 凪' };
   const serverId = 20;
   const clerk = { staffId: 'STAFF01', staffName: '高瀬 玲' };
+
+  /** 日本時間の日時変換とサンプル日時の生成 */
   const day = 86400000;
   const dateJST = (ms = Date.now()) => new Date(ms + 9 * 3600000).toISOString().slice(0, 19).replace('T', ' ');
   const onDay = (offset, time) => dateJST(Date.now() + day * offset).slice(0, 10) + ' ' + time;
+
+  /** 一覧の表示件数とタブ内の操作状態 */
   const pageSize = 30;
   let cars, requests, ledger, events, ids, balance;
   // 確認中の取引は保存しない。初期化後にも同じ確認番号を再利用しない。
   let adjustment, serial = 0;
+
+  /** 必須文字列とポイント数の共通検証 */
   const check = (ok, msg) => { if (!ok) throw new Error(msg); };
   const text = (value, max) => {
     const s = typeof value === 'string' ? value.trim() : '';
@@ -22,6 +30,7 @@
     return n;
   };
 
+  /** 操作履歴への記録 */
   function log(kind, reason, fields, at = dateJST()) {
     ledger.unshift({
       id: ++ids.log, kind, reason, at, delta: 0,
@@ -30,12 +39,14 @@
     });
   }
 
+  /** ポイント付与・消費と履歴登録 */
   function changeBalance(delta, reason, at) {
     check(balance + delta >= 0, 'イベントポイントが不足しています。');
     balance += delta;
     log('adjust', reason, { ...clerk, ...citizen, delta }, at);
   }
 
+  /** 車両交換申請の登録とポイント消費 */
   function apply(car, at = dateJST()) {
     check(balance >= car.cost, 'イベントポイントが不足しています。');
     check(!requests.some(row => row.carId === car.id), 'この車種はすでに申請済みです。');
@@ -48,6 +59,7 @@
     return order;
   }
 
+  /** 車両ナンバーの重複判定と入庫登録 */
   function stock(row, plate, at) {
     check(row.status === 'requested', 'この申請はすでに処理されています。');
     check(!requests.some(r => r.plate === plate), 'この車両は別の申請に割り当て済みです。');
@@ -55,6 +67,7 @@
     log('stock', '入庫・譲渡承認', { ...citizen, ...clerk, requestId: row.id, carName: row.name, plate }, at);
   }
 
+  /** 車両受取と未決済申請のポイント精算 */
   function claim(row, at) {
     check(row.status === 'ready', 'この申請は受取可能な状態ではありません。');
     const charge = row.paid ? 0 : row.cost;
@@ -64,6 +77,7 @@
     log('claim', '車両受取', { ...citizen, ...clerk, requestId: row.id, carName: row.name, plate: row.plate, delta: -charge }, at);
   }
 
+  /** 申請の状態・更新番号の照合と取消・却下時の返還処理 */
   function changeRequest(payload) {
     const {action,id,revision,expectedStatus,expectedBalance} = payload;
     const row = requests.find(r=>r.id === id);
@@ -91,6 +105,7 @@
     log(action,reason,entry);
   }
 
+  /** 登録画像URLの検証・維持・解除 */
   function imageField(value, previous) {
     const image = String(value ?? previous ?? '').trim();
     if (!image) return '';
@@ -98,7 +113,8 @@
     return image;
   }
 
-  // デモだけの識別子を使用する。以前の掲載・申請データが残る車種は元の識別子を維持する。
+  /** 公開カタログからの車種候補作成 */
+  // 以前の掲載・申請データと照合できるよう、既存の車種識別子を維持する。
   const existing = { 2:'brioso2', 3:'issi7', 4:'kanjosj', 5:'blista', 11:'granger2', 21:'comet6', 39:'adder' };
   const makers = { 2:'Grotti', 3:'Weeny', 4:'Dinka', 5:'Dinka', 11:'Declasse', 21:'Pfister', 39:'Truffade' };
   const vehicleOptions = catalogRows().map(([id,name,category,url]) => ({
@@ -108,6 +124,7 @@
     image: url || 'https://sigukoma.github.io/benny-catalog/images/' + encodeURIComponent(name) + '.png'
   }));
 
+  /** 交換車両の登録・変更・削除 */
   function editCar(payload) {
     const { id, action } = payload;
     const previous = cars.find(c => c.id === id);
@@ -133,6 +150,7 @@
     log(action, (previous ? '車両更新 ' : '車両追加 ') + model + ' ' + cost + 'pt', { ...clerk, carName: name });
   }
 
+  /** イベントの登録・変更・削除 */
   function editEvent(payload) {
     const { id, action } = payload;
     const old = events.find(e => e.id === id);
@@ -154,6 +172,7 @@
     log(action, (old ? 'イベント更新 ' : 'イベント登録 ') + title, clerk);
   }
 
+  /** タブレットの表示データ取得 */
   function home() {
     return {
       ...citizen, staff: true, delivery: true, balance, now: dateJST().slice(0, 16),
@@ -163,6 +182,7 @@
     };
   }
 
+  /** 申請・履歴の検索、並べ替え、ページ抽出 */
   function page(rows, before, filter = {}, field) {
     const key = searchText(filter.query);
     const direction = filter.sort === 'asc' ? 1 : filter.sort === 'desc' ? -1 : 0;
@@ -183,6 +203,7 @@
     return {items, next:direction ? {points:last[field], id:last.id} : last.id};
   }
 
+  /** 交換申請一覧の取得と最新の掲載画像の反映 */
   function queue(before, filter) {
     const result = page(requests, before, filter, 'cost');
     const images = new Map(cars.map(car => [car.id, car.image]));
@@ -190,6 +211,7 @@
     return result;
   }
 
+  /** 画面からの要求に応じたデモ処理の振り分け */
   function process(payload) {
     const { action, id, before } = payload;
     switch (action) {
@@ -242,6 +264,8 @@
   }
 
   const raceAward = 'Refloria Street Race 準優勝';
+
+  /** 試用データの初期化と取引例の生成 */
   function seed() {
     adjustment = null;
     const initial = [[4,200], [3,300], [2,150], [11,450], [5,100], [21,540]];
@@ -276,10 +300,13 @@
   }
 
   const storeKey = 'bennysEventPoints';
+
+  /** タブ内の試用データ保存 */
   function persist() {
     try { sessionStorage.setItem(storeKey, JSON.stringify({cars,requests,ledger,events,ids,balance})); } catch {}
   }
-  // ブラウザーでの試用に限り、画面切替と初期化を端末の外に配置する。
+
+  /** タブレット枠外の画面切替・リセット・再表示ボタン */
   const tablet = document.getElementById('tablet');
   const controls = document.createElement('div');
   controls.id = 'preview-controls';
@@ -300,11 +327,15 @@
   const resetButton = document.getElementById('reset');
   const confirmation = document.getElementById('reset-confirm');
   const cancel = document.getElementById('reset-cancel');
+
+  /** リセット確認欄の表示切替 */
   function toggleConfirm(show) {
     controls.classList.toggle('confirming', show);
     confirmation.hidden = !show;
     (show ? cancel : resetButton).focus();
   }
+
+  /** リセットの確認・取消・確定処理 */
   resetButton.addEventListener('click', () => toggleConfirm(true));
   cancel.addEventListener('click', () => toggleConfirm(false));
   document.getElementById('reset-ok').addEventListener('click', () => {
@@ -313,6 +344,8 @@
     persist();
     open();
   });
+
+  /** Escキー・枠外クリックによるリセット確認の取消 */
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && !confirmation.hidden) {
       e.preventDefault();
@@ -324,11 +357,15 @@
     if (!confirmation.hidden && !controls.contains(e.target)) toggleConfirm(false);
   });
   reopen.addEventListener('click', open);
+
+  /** タブレットの起動・再表示 */
   function open() {
     reopen.hidden = true;
     tablet.hidden = controls.hidden = false;
     window.postMessage({ type: 'open', data: home() }, '*');
   }
+
+  /** タブ内の保存データ復元と未決済申請の引継ぎ */
   try {
     const state = JSON.parse(sessionStorage.getItem(storeKey));
     if (Array.isArray(state?.cars) && state.ids && state.requests && state.ledger) {
@@ -339,15 +376,25 @@
       if (sample) sample.reason = raceAward;
     } else seed();
   } catch { seed(); }
+
+  /** 共通画面と共有デモの連携 */
   window.bennyDemo = {
     serverId,
+
+    /** URLに応じた市民用・スタッフ用の選択 */
     get view() { return location.hash === '#staff' ? 'staff' : 'citizen'; },
     set view(name) { history.replaceState(null, '', '#' + name); },
+
+    /** 操作欄を除いたタブレットの表示可能な高さ */
     get availableHeight() { return Math.max(1, window.innerHeight - controls.offsetHeight - 38); },
+
+    /** デモ処理の実行・保存と応答の生成 */
     async rpc(payload) {
       try { const result = process(payload); persist(); return { ok:true, data:JSON.parse(JSON.stringify(result)) }; }
       catch (err) { return { ok: false, error: err.message }; }
     },
+
+    /** タブレットの終了と再表示ボタンへの切替 */
     close() {
       adjustment = null;
       tablet.hidden = controls.hidden = true;
@@ -356,8 +403,10 @@
     },
     open
   };
-  // https://sigukoma.github.io/benny-catalog/ の公開一覧。カタログ番号、車名、分類、個別指定の画像URL。
-  // 「240 Custom Drift」は同名の2件をカタログの価格表示で区別する。
+
+  // https://sigukoma.github.io/benny-catalog/ のカタログ番号、車名、分類、個別指定の画像URL。
+  // 同名の「240 Custom Drift」2件は掲載価格で区別する。
+  /** 掲載候補の車両カタログ */
   function catalogRows() {
     return [
       [1,"Asbo","コンパクト"],

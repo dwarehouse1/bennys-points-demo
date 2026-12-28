@@ -1,3 +1,4 @@
+/* 共有デモの背景とタブレット外の操作欄 */
 body {
   row-gap: 12px;
   background: #0c0d10;
@@ -15,6 +16,8 @@ body {
   padding: 0 .75rem;
   color: #d0d0d7;
 }
+
+/* リセット操作と確認ボタン */
 #reset, #reset-confirm button {
   font-size: 13px;
   font-weight: 500;

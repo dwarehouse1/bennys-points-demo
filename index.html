@@ -6,17 +6,20 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https:; connect-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <link rel="icon" type="image/png" href="bennys.png"><title>べニーズ自動車販売　イベントポイント</title>
-  <link rel="stylesheet" href="style.css?v=d16fe451b9">
-  <link rel="stylesheet" href="preview.css"><script defer src="demo.js?v=5af30c368c"></script><script defer src="app.js?v=249a0afdee"></script>
+  <link rel="stylesheet" href="style.css?v=9ddddc4ffd">
+  <!-- 共通の画面処理より先にデモ用データと通信処理を初期化する。 -->
+  <link rel="stylesheet" href="preview.css?v=c76b6055ab"><script defer src="demo.js?v=ab73fab901"></script><script defer src="app.js?v=8734e54651"></script>
 </head>
 <body hidden>
   <section id="tablet" aria-label="べニーズ自動車販売">
+    <!-- 店舗ロゴと端末操作 -->
     <header>
       <div class="brand">
         <img src="bennys.png" width="38" height="38" alt="">
         <span><b>べニーズ</b>自動車販売</span>
       </div>
       <div class="tools">
+        <!-- 利用者区分の切替 -->
         <div id="mode" role="group" aria-label="利用者区分" hidden>
           <button type="button" data-act="mode" data-id="citizen">市民用</button>
           <button type="button" data-act="mode" data-id="staff">スタッフ用</button>
@@ -26,6 +29,7 @@
       </div>
     </header>
     <div class="layout">
+      <!-- ポイント残高とメニュー -->
       <aside>
         <div class="card">
           <div class="balance-title">イベントポイント残高</div>
@@ -33,8 +37,10 @@
         </div>
         <nav aria-label="メニュー"></nav>
       </aside>
+      <!-- 選択中の画面 -->
       <main tabindex="-1"></main>
     </div>
+    <!-- 一時通知と共通ダイアログ -->
     <div id="toast" role="status" hidden></div>
     <dialog aria-labelledby="modal-title"></dialog>
   </section>

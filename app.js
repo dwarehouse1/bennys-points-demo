@@ -1,17 +1,22 @@
 'use strict';
 
+/** タブレットの共通要素とデモ連携 */
 const demo = window.bennyDemo;
 const $ = selector => document.querySelector(selector);
 const main = $('main');
 const dialog = $('dialog');
 const tablet = $('#tablet');
 const toast = $('#toast');
+
+/** 数値・配列の整形とHTMLエスケープ */
 const money = n => Number(n).toLocaleString('ja-JP');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
   '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
 }[c]));
 const rows = v => Array.isArray(v) ? v : [];
 const number = n => Number(n);
+
+/** 市民用・スタッフ用のメニューとアイコン */
 const icons = {
   cars: 'M3 13l2-6h14l2 6v5H3zM3 13h18M6 15.5h2m8 0h2m-14 3V20m16-2v2',
   requests: 'M9 5H5v16h14V5h-4m-6-2h6v4H9zM8 12h8m-8 4h5',
@@ -24,13 +29,16 @@ const menus = {
   staff: { queue:'交換申請', adjust:'ポイント管理', catalog:'交換車両', schedule:'イベント', logs:'操作履歴' }
 };
 const tabIcon = { queue:'requests', catalog:'cars', schedule:'events', logs:'history' };
+
+/** 表示中の画面と端末内の操作状態 */
 let home, section, tab, page, cursors, session = 0, busy = false, toastTimer;
 let confirmAction;
 // 端末を開いている間だけ、確定した理由と各一覧の検索条件を保持する。
 let lastReason = '', filters = {};
 const staffActions = new Set(['stock','unstock','reject']);
 let dirty = new Set(), refreshTimer, inspected;
-// 端末内の配置を固定したまま、ゲーム画面に収まる倍率を求める。
+
+/** タブレットの表示倍率調整 */
 function fitTablet() {
   if (document.body.hidden || tablet.hidden) return;
   const height = demo ? demo.availableHeight : window.innerHeight * 0.93;
@@ -38,6 +46,7 @@ function fitTablet() {
 }
 window.addEventListener('resize', fitTablet);
 
+/** 処理中の入力制御と二重送信防止 */
 function setBusy(value) {
   busy = value;
   tablet.setAttribute('aria-busy', String(value));
@@ -47,6 +56,8 @@ function setBusy(value) {
   for (const field of document.querySelectorAll('#filters button, #filters select')) field.disabled = value;
   if (dialog.open && dialog.querySelector('[type=submit]')) dialog.querySelector('[type=submit]').disabled = value;
 }
+
+/** 画面下部の一時通知 */
 function showToast(message, error = false) {
   clearTimeout(toastTimer);
   toast.hidden = false;
@@ -54,11 +65,15 @@ function showToast(message, error = false) {
   toast.textContent = message;
   toastTimer = setTimeout(() => { toast.hidden = true; }, error ? 7000 : 3800);
 }
+
+/** エラーの表示先判定 */
 function errorMessage(message) {
   const field = dialog.open && dialog.querySelector('#modal-error');
   if (field) field.textContent = message;
   else showToast(message, true);
 }
+
+/** 操作失敗時のダイアログ制御 */
 function operationError(action, message) {
   if (action === 'adjust') {
     confirmAction = null;
@@ -66,12 +81,16 @@ function operationError(action, message) {
   }
   errorMessage(message);
 }
+
+/** FiveMのNUIコールバック呼出処理 */
 function post(route, body) {
   return fetch(`https://${GetParentResourceName()}/${route}`, {
     method:'POST', headers:{ 'Content-Type':'application/json; charset=UTF-8' },
     body: JSON.stringify(body)
   });
 }
+
+/** タブレットの非表示と操作状態の初期化 */
 function hide() {
   session++;
   clearTimeout(refreshTimer);
@@ -85,12 +104,15 @@ function hide() {
   filters = {};
   main.replaceChildren();
 }
+
+/** タブレットの終了通知 */
 function closeTablet() {
   hide();
   if (demo) return demo.close();
   post('close', {}).catch(() => {});
 }
 
+/** 処理の要求とスタッフ権限喪失時の画面切替 */
 async function rpc(input) {
   const sid = session;
   const result = demo ? await demo.rpc(input) : await (await post('rpc', input)).json();
@@ -103,7 +125,7 @@ async function rpc(input) {
   return result;
 }
 
-// 状態の競合時は古い確認内容を破棄して最新の申請を表示する。
+/** 申請の競合・エラー発生時の一覧再取得 */
 async function reloadAfterError(sid, message) {
   dialog.close();
   showToast(message, true);
@@ -119,9 +141,10 @@ async function reloadAfterError(sid, message) {
   else showToast('一覧を取得できません。更新してください。', true);
 }
 
-// 閉じた端末の応答は次に開いた画面へ反映しない。
+/** 共通の処理受付・応答判定 */
 async function run(action, payload, onSuccess, background = false) {
   if (busy) return;
+  // 前回の起動時に送った要求の応答を、開き直した画面に反映しないための識別子。
   const sid = session;
   try {
     setBusy(true);
@@ -147,6 +170,8 @@ async function run(action, payload, onSuccess, background = false) {
     if (sid === session) { setBusy(false); scheduleRefresh(); }
   }
 }
+
+/** 基本情報の反映と権限別の表示制御 */
 function setHome(data) {
   home = { ...data, cars:rows(data.cars), events:rows(data.events), requests:rows(data.requests) };
 
@@ -162,6 +187,8 @@ function setHome(data) {
   }
   render();
 }
+
+/** 掲載情報・交換申請の保存と一覧更新 */
 function save(action, payload, message) {
   if (staffActions.has(action)) payload.filter = filters.queue || {};
   run(action, payload, (data, refreshError) => {
@@ -177,8 +204,11 @@ function save(action, payload, message) {
   });
 }
 
+/** 画面遷移と一覧のページ切替 */
 function navigate(target, stack = [], filter = filters[target] || {}) {
   if (!Object.hasOwn(menus[section], target)) return;
+
+  /** 遷移先の検索条件・ページ位置の反映 */
   const show = data => {
     filters[target] = filter;
     tab = target;
@@ -195,6 +225,8 @@ function navigate(target, stack = [], filter = filters[target] || {}) {
     run(action, payload, show);
   } else show(null);
 }
+
+/** 市民用・スタッフ用の切替処理 */
 function selectSection(next) {
   if (!home?.staff || !Object.hasOwn(menus, next) || next === section) return;
   const staff = next === 'staff';
@@ -209,6 +241,7 @@ function selectSection(next) {
   });
 }
 
+/** 一覧画面の共通表示部品 */
 const btn = (act, name, id = '', style = '', disabled = false) =>
   `<button type="button" data-act="${act}" data-id="${esc(id)}" class="${style}" ${disabled ? 'disabled' : ''}>${esc(name)}</button>`;
 const heading = (action = '') => `<div class="heading"><h1>${menus[section][tab]}</h1>${action}</div>`;
@@ -218,12 +251,15 @@ const warning = () => home.delivery ? '' : '<div class="notice">車両交換は�
 const pager = () => `<div class="pager">
   ${cursors.length ? btn('prev','前へ') : ''}${page.next ? btn('next','次へ') : ''}
 </div>`;
+
+/** 申請状況の表示 */
 function requestStatus(request) {
   return request.status === 'ready'
     ? '<span class="status ready">受取可能</span>'
     : '<span class="status pending">申請中</span>';
 }
-// 変更通知をまとめ、表示中の一覧だけを再取得する。処理中に届いた分は完了後に実行。
+
+/** 変更通知の集約と表示中の一覧の再取得 */
 function scheduleRefresh() {
   if (!home || busy || !dirty.size) return;
   clearTimeout(refreshTimer);
@@ -267,15 +303,20 @@ function scheduleRefresh() {
     }, true);
   }, 180);
 }
-// サーバーから受け取った日本時間を表示用に整形する。日時の比較・送信には元の値を使う。
+
+/** 日本時間の表示形式変換 */
 function displayDateTime(value) {
   const parts = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})(?::\d{2})?$/.exec(value);
   if (!parts) return '—';
   const [, year, month, day, clock] = parts;
   return `<time datetime="${year}-${month}-${day}T${clock}+09:00"><span>${year} ${month}/${day}</span> ${clock}</time>`;
 }
+
+/** 一覧表とデータ未登録時の表示 */
 const table = (cls, headers, content, noRows) => content ?
   `<div class="list"><table class="${cls}"><thead><tr>${headers.map(h=>`<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${content}</tbody></table></div>` : empty(noRows);
+
+/** 画像URLの検証・正規化 */
 function imageUrl(raw) {
   try {
     const url = new URL(raw);
@@ -286,6 +327,8 @@ function imageUrl(raw) {
   } catch {}
   return '';
 }
+
+/** 画像・拡大ボタン・代替アイコンの表示 */
 function photo(raw, label, zoom = true) {
   const url = imageUrl(raw);
   const img = url ? `<img src="${esc(url)}" referrerpolicy="no-referrer" alt="${esc(label)}" loading="lazy">` : '';
@@ -293,13 +336,21 @@ function photo(raw, label, zoom = true) {
   return url && zoom ? `<button type="button" class="photo" data-act="zoom" aria-label="${esc(label)}を拡大">${missing}${img}</button>`
     : `<div class="photo">${missing}${img}</div>`;
 }
+
+/** 画像読込失敗時の代替表示 */
 document.addEventListener('error', e => {
   if (e.target.tagName !== 'IMG') return;
   if (e.target.parentElement?.tagName==='BUTTON') e.target.parentElement.disabled = true;
   e.target.remove();
 }, true);
+
+/** 車両写真と車名の表示欄 */
 const carCell = car => `<td class="vehicle"><div>${photo(car.image,car.name)}<b class="name">${esc(car.name)}</b></div></td>`;
+
+/** 検索語の正規化 */
 const searchText = s => String(s ?? '').toLowerCase().replace(/[ 　]/g,'');
+
+/** 一覧の検索欄と並べ替え条件 */
 function searchBar() {
   const {query, sort} = filters[tab] || {};
   const logs = tab === 'logs', people = logs || tab === 'queue';
@@ -316,6 +367,8 @@ function searchBar() {
     </select>
   </form>`;
 }
+
+/** 検索条件の検証と一覧の再表示 */
 function searchList(form) {
   const {query,sort} = form.elements;
   const filter = {query:query.value.trim(),sort:sort.value};
@@ -323,9 +376,13 @@ function searchList(form) {
   toast.hidden = true;
   navigate(tab,[],filter);
 }
+
+/** 検索結果が空の場合のメッセージ判定 */
 function noResults(fallback) {
   return filters[tab]?.query ? '該当するデータはありません' : fallback;
 }
+
+/** 掲載車両の絞り込みと必要ポイント順の並べ替え */
 function visibleCars() {
   const {query,sort} = filters[tab] || {};
   const key = searchText(query);
@@ -336,6 +393,8 @@ function visibleCars() {
   }
   return cars;
 }
+
+/** 車両交換・交換車両の一覧画面 */
 function carsScreen(edit) {
   const activeCars = new Set(home.requests.map(r=>r.carId));
   const contents = visibleCars().map(car => {
@@ -351,6 +410,8 @@ function carsScreen(edit) {
   return heading(searchBar() + (edit ? btn('edit-car','追加','','primary') : '')) + (edit?'':warning()) +
     table('vehicles',headers,contents,noResults('交換車両はありません'));
 }
+
+/** 申請状況・交換申請の一覧画面 */
 function requestsScreen(staff) {
   const data = staff ? rows(page.items) : home.requests;
   const cars = !staff && new Map(home.cars.map(c=>[c.id,c]));
@@ -371,6 +432,8 @@ function requestsScreen(staff) {
   }).join('');
   return heading(staff ? searchBar() : '')+warning()+table(staff?'orders queue':'orders',headers,contents,noResults('申請はありません'))+(staff?pager():'');
 }
+
+/** 開催予定・イベントの一覧画面 */
 function eventsScreen(edit) {
   const events=home.events.filter(e=>edit || !home.now || e.starts>=home.now);
   return heading(edit?btn('edit-event','追加','','primary'):'') +
@@ -381,10 +444,14 @@ function eventsScreen(edit) {
       ${edit ? btn('edit-event','編集',e.id) : ''}
     </article>`).join('') || empty(edit?'イベントはありません':'開催予定はありません'));
 }
+
+/** 操作区分別の履歴表示名 */
 function historyTitle(r) {
   return ({stock:'入庫',request:'交換申請',claim:'車両受取',cancel:'申請取消',reject:'申請却下',unstock:'入庫取消',
     saveCar:r.reason?.startsWith('車両追加')?'車両追加':'車両更新',deleteCar:'車両削除'})[r.kind] || r.reason;
 }
+
+/** ポイント履歴・操作履歴の一覧画面 */
 function historyScreen(all) {
   const contents=rows(page.items).map(r=>{
     const title = historyTitle(r);
@@ -396,11 +463,15 @@ function historyScreen(all) {
   }).join('');
   return heading(all ? searchBar() : '')+table('history '+(all?'full':''),all?['日時','対象者','内容','増減']:['日時','内容','増減'],contents,noResults('履歴はありません'))+pager();
 }
+
+/** テキスト・複数行・ポイント数の入力部品 */
 const field = (title, key, max, value = '', attributes = '') =>
   `<label>${title}<input name="${key}" required data-limit="${max}" value="${esc(value)}" ${attributes}></label>`;
 const area = (title, key, max, value = '') =>
   `<label>${title}<textarea name="${key}" required data-limit="${max}">${esc(value)}</textarea></label>`;
 const amountField = (label, value) => field(label,'amount',8,value,'type="number" min="1" max="99999999" step="1"');
+
+/** ポイント管理画面 */
 function adjustScreen() {
   return heading() +
     `<form id="adjust" autocomplete="off" class="form">
@@ -411,6 +482,8 @@ function adjustScreen() {
       <div class="actions"><button type="submit" class="primary">確認</button></div>
     </form>`;
 }
+
+/** 権限・選択メニューに応じたタブレットの描画 */
 function render() {
   // 残高は本人のもの。スタッフ画面で操作対象の市民の残高と混同させない。
   $('.card').hidden = section !== 'citizen';
@@ -436,6 +509,7 @@ function render() {
   main.scrollTop = 0;
 }
 
+/** 確認・編集ダイアログの共通表示処理 */
 function modal(title, body, label, submit, options = {}) {
   dialog.classList.remove('zoom');
   inspected = options.order;
@@ -453,7 +527,11 @@ function modal(title, body, label, submit, options = {}) {
   </form>`;
   if (!dialog.open) dialog.showModal();
 }
+
+/** 確認項目と値の表示欄 */
 const details = entries => `<dl>${entries.map(([label,value]) => `<dt>${label}</dt><dd>${esc(value)}</dd>`).join('')}</dl>`;
+
+/** ポイント付与・消費の対象者照会 */
 function previewPoints(values) {
   const serverId = number(values.serverId);
   if (!/^[0-9]{1,10}$/.test(values.serverId) || serverId < 1) {
@@ -465,6 +543,8 @@ function previewPoints(values) {
     reason: values.reason
   }, reviewPoints);
 }
+
+/** ポイント付与・消費の確認と確定処理 */
 function reviewPoints({serverId, citizenName, delta, reason, confirmationId}) {
   const op = delta > 0 ? '付与' : '消費';
   modal(`ポイント${op}`,details([
@@ -478,7 +558,8 @@ function reviewPoints({serverId, citizenName, delta, reason, confirmationId}) {
     showToast(refreshError || `ポイントを${op}しました。`, Boolean(refreshError));
   }));
 }
-// 検索は取得済みの候補だけで行う。選択肢の値には表示用配列の添字を使う。
+
+/** 車種選択欄の初期化 */
 function setupVehiclePicker(options, obj) {
   const search = $('#vehicle-search'), list = $('#vehicle-list'), name = dialog.querySelector('[name="name"]');
   const listed = new Set(home.cars.filter(car=>car.id !== obj.id).map(car=>car.model));
@@ -491,6 +572,8 @@ function setupVehiclePicker(options, obj) {
   const labels = choices.map(car=>car.brand ? `${car.name}（${car.brand}）` : car.name);
   const keys = labels.map(normalize);
   const selection = () => list.value === '' ? null : choices[Number(list.value)];
+
+  /** 車名・メーカーによる候補の絞り込み */
   function filter(selected) {
     const words = normalize(search.value).trim().split(/\s+/);
     const items = document.createDocumentFragment();
@@ -507,6 +590,8 @@ function setupVehiclePicker(options, obj) {
     list.selectedOptions[0]?.scrollIntoView({block:'nearest'});
   }
   filter(obj.model);
+
+  /** 車種検索とキーボードによる候補選択 */
   search.addEventListener('input',()=>filter(selection()?.model));
   search.addEventListener('keydown',event=>{
     if (event.isComposing || !['Enter','ArrowDown'].includes(event.key)) return;
@@ -514,6 +599,8 @@ function setupVehiclePicker(options, obj) {
     list.focus();
   });
   const image = dialog.querySelector('[name="image"]');
+
+  /** 車種変更時の掲載名・画像の初期値設定 */
   let imageEdited = false;
   image.addEventListener('input', () => { imageEdited = true; });
   list.addEventListener('change',()=>{
@@ -528,6 +615,8 @@ function setupVehiclePicker(options, obj) {
   });
   return selection;
 }
+
+/** 交換車両・イベントの登録・編集ダイアログ */
 function editor(type,id,options) {
   const car=type==='car';
   const obj=(car?home.cars:home.events).find(v=>v.id===id)||{};
@@ -558,28 +647,42 @@ function editor(type,id,options) {
   },{remove:id?btn('delete-'+type,'削除',id,'danger'):''});
   if (car) selectedVehicle = setupVehiclePicker(options, obj);
 }
+
+/** ダイアログ終了時の確定処理の破棄 */
 dialog.addEventListener('close',()=>{
   if (!dialog.open) confirmAction = null;
 });
+
+/** 画像URLの入力に応じた削除ボタンの制御 */
 dialog.addEventListener('input',event=>{
   if(event.target.name==='image') dialog.querySelector('[data-act="clear-image"]').disabled=!event.target.value;
 });
+
+/** 登録画像のプレビュー更新 */
 function previewImage(input) {
   dialog.querySelector('[data-act="clear-image"]').disabled = !input.value;
   $('#preview').innerHTML = photo(input.value.trim(),'',false);
 }
+
+/** 画像URL変更時のプレビュー反映 */
 dialog.addEventListener('change',event=>{
   if(event.target.name==='image') previewImage(event.target);
 });
+
+/** 交換車両・イベントの削除確認 */
 function confirmDelete(car,id) {
   const obj=(car?home.cars:home.events).find(v=>v.id===id);
   modal(car?'車両削除':'イベント削除',`<p>${esc(car?obj.name:obj.title)}</p>`,'削除',
     ()=>save(car?'deleteCar':'deleteEvent',{id},'削除しました'),{style:'danger'});
 }
+
+/** 申請・入庫・受取ダイアログの車両表示 */
 function vehicleSummary(item) {
   const car = section === 'citizen' && item.carId ? home.cars.find(c=>c.id===item.carId) : item;
   return `<div class="car-summary">${photo(car?.image,item.name,false)}<h3>${esc(item.name)}</h3></div>`;
 }
+
+/** 車両交換申請の確認と確定処理 */
 function reviewRequest(id) {
   const car=home.cars.find(r=>r.id===id);
   const { name, model, cost } = car;
@@ -588,6 +691,8 @@ function reviewRequest(id) {
     ['申請後残高',money(expectedBalance-cost)+' pt']]),'申請',
     ()=>save('request',{carId:id,name,model,cost,expectedBalance},'申請しました'),{style:'apply'});
 }
+
+/** 申請詳細ダイアログ */
 function requestDetail(id) {
   const req=home.requests.find(r=>r.id===id);
   if (!req) return;
@@ -599,6 +704,8 @@ function requestDetail(id) {
     ${pending ? '<dd class="pickup-note">車両の準備ができ次第、受取可能になります。</dd>' : ''}</dl>`,
     null,null,{order:{...req,detail:true}, remove:pending?btn('withdraw','申請取消',id,'danger'):''});
 }
+
+/** 本人による申請取消の確認と確定処理 */
 function reviewCancel(id) {
   const req=home.requests.find(r=>r.id===id);
   if (!req || req.status!=='requested') return;
@@ -606,6 +713,8 @@ function reviewCancel(id) {
   modal('申請取消',vehicleSummary(req)+details([['返還ポイント',money(refund)+' pt']]),'取消',
     ()=>save('cancel',{id,revision:req.revision},'申請を取り消しました'),{style:'danger',order:req,back:'戻る',backAct:'back-detail'});
 }
+
+/** 車両受取の確定と未決済分の精算処理 */
 function reviewClaim(id) {
   const req=home.requests.find(r=>r.id===id);
   if (!req) return;
@@ -616,12 +725,16 @@ function reviewClaim(id) {
   modal('車両受取',vehicleSummary(req)+details(lines),'受取',
     ()=>save('claim',payload,'受け取りました'),{order:req});
 }
+
+/** 車両入庫・譲渡承認の確認と確定処理 */
 function reviewStock(id) {
   const req=rows(page.items).find(r=>r.id===id);
   modal('車両入庫',vehicleSummary(req)+details([['申請者',req.citizenName||'氏名未登録']])
     +field('車両ナンバー','plate',15,demo?'EVT'+String(id).padStart(4,'0'):''),
     '譲渡承認',({plate})=>save('stock',{id,plate,revision:req.revision},'入庫しました'),{order:req});
 }
+
+/** 申請却下・入庫取消の理由入力と確定処理 */
 function reviewDecision(action,id) {
   const req=rows(page.items).find(r=>r.id===id);
   const reject = action === 'reject';
@@ -633,9 +746,13 @@ function reviewDecision(action,id) {
     reject?'却下':'入庫取消',({reason})=>save(action,{id,revision:req.revision,expectedStatus:req.status,reason},
       reject?'申請を却下しました':'入庫を取り消しました'),{style:'danger',order:req,back:reject?'キャンセル':'戻る'});
 }
+
+/** 並べ替え条件の変更受付 */
 document.addEventListener('change', event => {
   if (event.target.matches('#filters select')) event.target.form.requestSubmit();
 });
+
+/** フォーム送信時の入力検証と処理の振り分け */
 document.addEventListener('submit', event => {
   event.preventDefault();
   if (busy || !home) return;
@@ -652,6 +769,8 @@ document.addEventListener('submit', event => {
   if (event.target.id === 'adjust') previewPoints(values);
   else if (event.target.id === 'modal' && dialog.open && confirmAction) confirmAction(values);
 });
+
+/** ボタン別の操作受付 */
 document.addEventListener('click', event => {
   const button = event.target.closest('[data-act]');
   if (!button || !home || button.disabled) return;
@@ -701,12 +820,16 @@ document.addEventListener('click', event => {
     case 'delete-event': confirmDelete(false,number(id)); break;
   }
 });
+
+/** Escキーによるダイアログ・タブレットの終了処理 */
 document.addEventListener('keydown', event => {
   if (document.body.hidden || event.key !== 'Escape') return;
   event.preventDefault();
   if (!dialog.open) closeTablet();
   else if (!busy || dialog.classList.contains('zoom')) dialog.close();
 });
+
+/** 端末の起動・終了とデータ変更通知の受付 */
 window.addEventListener('message', ({data}) => {
   if (data?.type === 'close') return hide();
   if (data?.type === 'changed') {
@@ -730,6 +853,7 @@ window.addEventListener('message', ({data}) => {
 });
 
 
+/** 共有デモの初期表示とURLによる画面切替 */
 if (demo) {
   window.addEventListener('hashchange', () => {
     if (!home || busy) return;
