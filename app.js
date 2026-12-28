@@ -26,6 +26,8 @@ const menus = {
 const tabIcon = { queue:'requests', catalog:'cars', schedule:'events', logs:'history' };
 let home, section, tab, page, cursors, session = 0, busy = false, toastTimer;
 let confirmAction;
+// 端末を開いている間だけ、確定した理由と各一覧の検索条件を保持する。
+let lastReason = '', filters = {};
 const staffActions = new Set(['stock','unstock','reject']);
 let dirty = new Set(), refreshTimer, inspected;
 // 端末内の配置を固定したまま、ゲーム画面に収まる倍率を求める。
@@ -42,6 +44,7 @@ function setBusy(value) {
   // 照合中にIDや増減内容が書き換わると、確認した相手や金額を取り違える。
   const form = $('#adjust');
   if (form) for (const field of form.elements) field.disabled = value;
+  for (const field of document.querySelectorAll('#filters button, #filters select')) field.disabled = value;
   if (dialog.open && dialog.querySelector('[type=submit]')) dialog.querySelector('[type=submit]').disabled = value;
 }
 function showToast(message, error = false) {
@@ -77,6 +80,8 @@ function hide() {
   dialog.close();
   toast.hidden = true;
   home = page = confirmAction = null;
+  lastReason = '';
+  filters = {};
   main.replaceChildren();
 }
 function closeTablet() {
@@ -86,7 +91,15 @@ function closeTablet() {
 }
 
 async function rpc(input) {
-  return demo ? demo.rpc(input) : (await post('rpc', input)).json();
+  const sid = session;
+  const result = demo ? await demo.rpc(input) : await (await post('rpc', input)).json();
+  if (sid === session && home?.staff && result.staff === false) {
+    dialog.close();
+    confirmAction = page = null;
+    cursors = [];
+    setHome({...home, staff:false});
+  }
+  return result;
 }
 
 // 状態の競合時は古い確認内容を破棄して最新の申請を表示する。
@@ -96,7 +109,7 @@ async function reloadAfterError(sid, message) {
   if (!demo) await new Promise(resolve => setTimeout(resolve, 150)); // サーバーの連続受付制限は100ms
   if (sid !== session) return;
   const staff = tab === 'queue';
-  const latest = await rpc({action:staff?'queue':'home'});
+  const latest = await rpc(staff ? {action:'queue', ...filters.queue} : {action:'home'});
   if (sid !== session) return;
   if (latest.ok) {
     if (staff) { page = latest.data; cursors=[]; render(); }
@@ -134,6 +147,12 @@ async function run(action, payload, onSuccess, background = false) {
 function setHome(data) {
   home = { ...data, cars:rows(data.cars), events:rows(data.events), requests:rows(data.requests) };
 
+  if (!home.staff) {
+    lastReason = '';
+    delete filters.queue;
+    delete filters.logs;
+    delete filters.catalog;
+  }
   if (!home.staff && section === 'staff') {
     section = 'citizen';
     tab = 'cars';
@@ -141,6 +160,7 @@ function setHome(data) {
   render();
 }
 function save(action, payload, message) {
+  if (staffActions.has(action)) payload.filter = filters.queue || {};
   run(action, payload, data => {
     if (staffActions.has(action)) {
       page = data;
@@ -153,9 +173,10 @@ function save(action, payload, message) {
   });
 }
 
-function navigate(target, stack = []) {
+function navigate(target, stack = [], filter = filters[target] || {}) {
   if (!Object.hasOwn(menus[section], target)) return;
   const show = data => {
+    filters[target] = filter;
     tab = target;
     page = data;
     cursors = stack;
@@ -165,7 +186,7 @@ function navigate(target, stack = []) {
   };
   if (['history','logs','queue'].includes(target)) {
     const action = target === 'queue' ? 'queue' : 'history';
-    const payload = { before: stack.at(-1) };
+    const payload = { ...filter, before: stack.at(-1) };
     if (action === 'history') payload.all = target === 'logs';
     run(action, payload, show);
   } else show(null);
@@ -173,7 +194,7 @@ function navigate(target, stack = []) {
 function selectSection(next) {
   if (!home?.staff || !Object.hasOwn(menus, next) || next === section) return;
   const staff = next === 'staff';
-  run(staff ? 'queue' : 'home', {}, data => {
+  run(staff ? 'queue' : 'home', staff ? filters.queue || {} : {}, data => {
     section = next;
     tab = staff ? 'queue' : 'cars';
     cursors = [];
@@ -211,12 +232,17 @@ function scheduleRefresh() {
     const scroll = main.scrollTop;
     const opened = dialog.open && inspected;
     const action = queue ? 'queue' : tab === 'history' ? 'history' : 'home';
-    run(action, {before:cursors.at(-1)}, data => {
+    run(action, {...(queue && filters.queue), before:cursors.at(-1)}, data => {
+      const draft = $('#filters'), active = document.activeElement;
       if (queue || action === 'history') {
         page = data;
         if (!queue) home.balance = data.balance;
         render();
       } else setHome(data);
+      if (draft && $('#filters')) {
+        $('#filters').replaceWith(draft);
+        if (draft.contains(active)) active.focus({preventScroll:true});
+      }
       main.scrollTop = scroll;
       if (!opened || !dialog.open || inspected !== opened) return;
       const updated = (queue ? rows(page.items) : home.requests).find(r=>r.id===opened.id);
@@ -259,9 +285,46 @@ document.addEventListener('error', e => {
   e.target.remove();
 }, true);
 const carCell = car => `<td class="vehicle"><div>${photo(car.image,car.name)}<b class="name">${esc(car.name)}</b></div></td>`;
+const searchText = s => String(s ?? '').toLowerCase().replace(/[ 　]/g,'');
+function searchBar() {
+  const {query, sort} = filters[tab] || {};
+  const logs = tab === 'logs', people = logs || tab === 'queue';
+  const label = logs ? '対象者名・車両名・内容' : people ? '申請者名・車両名' : '車両名';
+  const points = logs ? '増減pt' : '必要pt';
+  return `<form id="filters" role="search" autocomplete="off">
+    <input type="search" name="query" aria-label="${label}" placeholder="${label}" value="${esc(query)}">
+    <button type="submit">検索</button>
+    ${btn('clear-filters','クリア','','quiet')}
+    <select name="sort" aria-label="並び順">
+      <option value="default">${people ? '新しい順' : '登録順'}</option>
+      <option value="asc" ${sort==='asc'?'selected':''}>${points} 昇順</option>
+      <option value="desc" ${sort==='desc'?'selected':''}>${points} 降順</option>
+    </select>
+  </form>`;
+}
+function searchList(form) {
+  const {query,sort} = form.elements;
+  const filter = {query:query.value.trim(),sort:sort.value};
+  if (Array.from(filter.query).length > 60) return errorMessage('検索キーワードは60文字以内で入力してください。');
+  toast.hidden = true;
+  navigate(tab,[],filter);
+}
+function noResults(fallback) {
+  return filters[tab]?.query ? '該当するデータはありません' : fallback;
+}
+function visibleCars() {
+  const {query,sort} = filters[tab] || {};
+  const key = searchText(query);
+  const cars = home.cars.filter(car => searchText(car.name).includes(key));
+  if (sort === 'asc' || sort === 'desc') {
+    const direction = sort === 'asc' ? 1 : -1;
+    cars.sort((a,b) => direction * (a.cost - b.cost) || a.id - b.id);
+  }
+  return cars;
+}
 function carsScreen(edit) {
   const activeCars = new Set(home.requests.map(r=>r.carId));
-  const contents = home.cars.map(car => {
+  const contents = visibleCars().map(car => {
     const pending = activeCars.has(car.id);
     const low = !edit && !pending && home.balance < car.cost;
     const button = edit ? btn('edit-car','編集',car.id)
@@ -271,8 +334,8 @@ function carsScreen(edit) {
       <td class="center act">${button}</td></tr>`;
   }).join('');
   const headers = ['車両','必要ポイント',''];
-  return heading(edit ? btn('edit-car','追加','','primary') : '') + (edit?'':warning()) +
-    table('vehicles',headers,contents,'交換車両はありません');
+  return heading(searchBar() + (edit ? btn('edit-car','追加','','primary') : '')) + (edit?'':warning()) +
+    table('vehicles',headers,contents,noResults('交換車両はありません'));
 }
 function requestsScreen(staff) {
   const data = staff ? rows(page.items) : home.requests;
@@ -292,7 +355,7 @@ function requestsScreen(staff) {
       <td class="center">${requestStatus(r)}</td>
       <td class="center act"><div class="request-actions">${action}</div></td></tr>`;
   }).join('');
-  return heading()+warning()+table(staff?'orders queue':'orders',headers,contents,'申請はありません')+(staff?pager():'');
+  return heading(staff ? searchBar() : '')+warning()+table(staff?'orders queue':'orders',headers,contents,noResults('申請はありません'))+(staff?pager():'');
 }
 function eventsScreen(edit) {
   const events=home.events.filter(e=>edit || !home.now || e.starts>=home.now);
@@ -304,17 +367,20 @@ function eventsScreen(edit) {
       ${edit ? btn('edit-event','編集',e.id) : ''}
     </article>`).join('') || empty(edit?'イベントはありません':'開催予定はありません'));
 }
+function historyTitle(r) {
+  return ({stock:'入庫',request:'交換申請',claim:'車両受取',cancel:'申請取消',reject:'申請却下',unstock:'入庫取消',
+    saveCar:r.reason?.startsWith('車両追加')?'車両追加':'車両更新',deleteCar:'車両削除'})[r.kind] || r.reason;
+}
 function historyScreen(all) {
   const contents=rows(page.items).map(r=>{
-    const title = ({stock:'入庫',request:'交換申請',claim:'車両受取',cancel:'申請取消',reject:'申請却下',unstock:'入庫取消',
-      saveCar:r.reason?.startsWith('車両追加')?'車両追加':'車両更新',deleteCar:'車両削除'})[r.kind] || r.reason;
+    const title = historyTitle(r);
     const delta = r.delta===0 ? '—' : `${r.delta>0?'+':''}${money(r.delta)} pt`;
     return `<tr><td>${displayDateTime(r.at)}</td>
       ${all ? '<td>'+esc(r.citizenName || '—')+'</td>' : ''}
       <td class="reason">${esc(title)}${r.carName?'<small>'+esc(r.carName)+'</small>':''}${['reject','unstock'].includes(r.kind)?'<small>'+esc(r.reason)+'</small>':''}</td>
       <td class="right num ${r.delta>0?'positive':r.delta<0?'negative':'sub'}">${delta}</td></tr>`;
   }).join('');
-  return heading()+table('history '+(all?'full':''),all?['日時','対象者','内容','増減']:['日時','内容','増減'],contents,'履歴はありません')+pager();
+  return heading(all ? searchBar() : '')+table('history '+(all?'full':''),all?['日時','対象者','内容','増減']:['日時','内容','増減'],contents,noResults('履歴はありません'))+pager();
 }
 const field = (title, key, max, value = '', attributes = '') =>
   `<label>${title}<input name="${key}" required data-limit="${max}" value="${esc(value)}" ${attributes}></label>`;
@@ -324,10 +390,10 @@ const amountField = (label, value) => field(label,'amount',8,value,'type="number
 function adjustScreen() {
   return heading() +
     `<form id="adjust" autocomplete="off" class="form">
-      <label>ID<input name="serverId" required type="text" inputmode="numeric" pattern="[0-9]{1,10}" value="${esc(demo?.serverId)}"></label>
+      <label>ID<input name="serverId" required type="text" inputmode="numeric" pattern="[0-9]{1,10}" value="${esc(lastReason ? '' : demo?.serverId)}"></label>
       <div class="inline"><label>区分<select name="sign"><option value="1">付与</option><option value="-1">消費</option></select></label>
         ${amountField('ポイント数（pt）')}</div>
-      ${area('理由','reason',200)}
+      ${area('理由','reason',200,lastReason)}
       <div class="actions"><button type="submit" class="primary">確認</button></div>
     </form>`;
 }
@@ -389,7 +455,12 @@ function reviewPoints({serverId, citizenName, delta, reason, confirmationId}) {
   const op = delta > 0 ? '付与' : '消費';
   modal(`ポイント${op}`,details([
     ['ID',serverId],['氏名',citizenName],['増減',`${delta > 0 ? '+' : ''}${money(delta)} pt`],['理由',reason]
-  ]),op,() => save('adjust',{confirmationId},`ポイントを${op}しました。`));
+  ]),op,() => run('adjust',{confirmationId},data => {
+    lastReason = reason;
+    setHome(data);
+    $('#adjust [name=serverId]')?.focus();
+    showToast(`ポイントを${op}しました。`);
+  }));
 }
 // 検索は取得済みの候補だけで行う。選択肢の値には表示用配列の添字を使う。
 function setupVehiclePicker(options, obj) {
@@ -543,9 +614,13 @@ function reviewDecision(action,id) {
     reject?'却下':'入庫取消',({reason})=>save(action,{id,revision:req.revision,expectedStatus:req.status,reason},
       reject?'申請を却下しました':'入庫を取り消しました'),{style:'danger',order:req,back:reject?'キャンセル':'戻る'});
 }
+document.addEventListener('change', event => {
+  if (event.target.matches('#filters select')) event.target.form.requestSubmit();
+});
 document.addEventListener('submit', event => {
   event.preventDefault();
   if (busy || !home) return;
+  if (event.target.id === 'filters') return searchList(event.target);
   const values = {};
   for (const [key, raw] of new FormData(event.target)) {
     const value = raw.trim();
@@ -583,6 +658,7 @@ document.addEventListener('click', event => {
     }
     case 'mode': selectSection(id); break;
     case 'tab': navigate(id); break;
+    case 'clear-filters': navigate(tab,[],{}); break;
     case 'next': navigate(tab, [...cursors,page.next]); break;
     case 'prev': navigate(tab, cursors.slice(0,-1)); break;
     case 'reload':

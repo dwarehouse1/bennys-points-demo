@@ -162,10 +162,24 @@
     };
   }
 
-  function page(rows, before) {
-    const rest = before == null ? rows : rows.filter(r => r.id < before);
+  function page(rows, before, filter = {}, field) {
+    const key = searchText(filter.query);
+    const direction = filter.sort === 'asc' ? 1 : filter.sort === 'desc' ? -1 : 0;
+    const rest = rows.filter(r => {
+      if (key) {
+        const values = [r.citizenName, r.carName, r.name, historyTitle(r)];
+        if (['reject','unstock'].includes(r.kind)) values.push(r.reason);
+        if (!values.some(value => searchText(value).includes(key))) return false;
+      }
+      if (before == null) return true;
+      if (!direction) return r.id < before;
+      return direction * (r[field] - before.points) > 0 || (r[field] === before.points && r.id < before.id);
+    });
+    if (direction) rest.sort((a,b) => direction * (a[field] - b[field]) || b.id - a.id);
     const items = rest.slice(0, pageSize);
-    return rest.length > pageSize ? { items, next: items[items.length - 1].id } : { items };
+    if (rest.length <= pageSize) return {items};
+    const last = items.at(-1);
+    return {items, next:direction ? {points:last[field], id:last.id} : last.id};
   }
 
   function process(payload) {
@@ -173,9 +187,9 @@
     switch (action) {
       case 'home': break;
       case 'vehicleOptions': return vehicleOptions;
-      case 'queue': return page(requests, before);
+      case 'queue': return page(requests, before, payload, 'cost');
       case 'history':
-        if (payload.all) return page(ledger, before);
+        if (payload.all) return page(ledger, before, payload, 'delta');
         return { ...page(ledger.filter(row => row.delta !== 0), before), balance };
       case 'request': {
         const car = cars.find(c => c.id === payload.carId);
@@ -187,7 +201,7 @@
       }
       case 'stock': case 'unstock': case 'reject':
         changeRequest(payload);
-        return page(requests);
+        return page(requests, undefined, payload.filter, 'cost');
       case 'claim': case 'cancel':
         changeRequest(payload);
         break;
