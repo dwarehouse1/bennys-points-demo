@@ -36,9 +36,9 @@ button svg { width: 1.32em; height: 1.32em; stroke: currentColor; fill: none; st
 #tablet[aria-busy=true] { cursor: progress }
 header, .brand, .tools, nav button, .heading, .bar, .actions, .inline, .row { display: flex; align-items: center; gap: .68rem }
 header { padding: .55rem 1.7rem; background: var(--panel); border-bottom: 1px solid var(--line); flex: none }
-.brand { font: italic 900 1.55rem "Arial Black", Arial, sans-serif; letter-spacing: -.06em; gap: .35em }
+.brand { gap: .8rem; white-space: nowrap }
 .brand img { width: 2.7rem; height: 2.7rem; object-fit: contain }
-header strong { font-size: .93rem; border-left: 1px solid var(--line); margin-left: .68rem; padding-left: 1.36rem; color: #ccdae1 }
+.brand strong { font-size: 1.3rem; font-weight: 700; letter-spacing: .035em }
 .tools { margin-left: auto }
 #mode {
   display: grid;
