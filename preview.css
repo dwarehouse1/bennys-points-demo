@@ -1,7 +1,7 @@
 /* 共有デモの背景とタブレット外の操作欄 */
 body {
   row-gap: 12px;
-  background: #0c0d10;
+  background: #eee5d2;
 }
 #preview-controls, #reset-confirm {
   display: flex;
@@ -14,7 +14,7 @@ body {
   justify-self: end;
   min-height: 34px;
   padding: 0 .75rem;
-  color: #d0d0d7;
+  color: var(--ink);
 }
 
 /* リセット操作と確認ボタン */
@@ -25,6 +25,6 @@ body {
   border-radius: 6px;
 }
 #preview-controls.confirming > :not(#reset-confirm) { display:none }
-#reset { background:transparent; border:1px solid #35363c }
-#reset:hover { background:#28292f }
+#reset { background:var(--ivory); border:1px solid var(--rule) }
+#reset:hover { background:var(--paper-dark) }
 #reset-confirm { flex-wrap:wrap }

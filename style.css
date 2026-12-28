@@ -1,54 +1,69 @@
-/* 共通の配色・書体 */
+/* 車両価格表の配色と共通書体 */
 * { box-sizing: border-box }
 :root {
-  color-scheme: dark;
-  --bg: #18191d;
-  --panel: #111216;
-  --surface: #292a30;
-  --line: #34353a;
-  --accent: #5ed8a0; --gold:#e4ba88;
-  --text: #f6f5f3;
-  --sub: #b3b4bc;
+  color-scheme: light;
+  --paper: #f3ead8;
+  --paper-dark: #e6d8be;
+  --page: #fbf6eb;
+  --ivory: #fffdf9;
+  --ink: #2a2118;
+  --muted: #6b5a47;
+  --rust: #7c3f24;
+  --rust-hover: #66331c;
+  --rule: #b8a382;
+  --line: #cdbda2;
+  --positive: #236547;
+  --negative: #9b3022;
+  --warning: #855011;
+  --photo: #eae0cc;
+  accent-color: var(--rust);
   font: 14px/1.5 "Segoe UI", "Yu Gothic UI", "Meiryo", sans-serif;
   font-variant-numeric: tabular-nums;
-  color: var(--text);
+  color: var(--ink);
 }
 [hidden] { display: none !important }
 body {
   margin: 0; display: grid; place-items: center; place-content: center;
-  height: 100vh; height: 100dvh; background: #01060959;
+  height: 100vh; height: 100dvh; background: #e6d8be3d;
 }
 
 /* ボタンとキーボードフォーカス */
-button, input, textarea, select { color: inherit; font: inherit; background: var(--surface); border: 1px solid transparent; border-radius: 7px }
+button, input, textarea, select {
+  color: inherit; font: inherit; background: var(--ivory); border: 1px solid var(--rule); border-radius: 6px;
+}
 button { padding: .6em 1em; line-height: 1.4; font-weight: 600; cursor: pointer; white-space: nowrap; transition: background .12s, color .12s }
-button:hover:not(:disabled) { background: #393a41 }
-button:disabled { opacity: .47; cursor: default }
-button.primary { color: #09231c; background: var(--accent) }
-button.primary:hover:not(:disabled) { background: #afffe5 }
-button.apply { color: #c5deff; border-color: #536d92; background:#243753 }
-button.apply:hover:not(:disabled) { background:#355780; color:white }
-button.primary:disabled, button.apply:disabled { color: #94959f; background:#282930; border-color:transparent; opacity:1 }
-button.danger { color: #ffb1ab; background: #41282b }
-button.danger:hover { background: #583235 }
-button.quiet { color: var(--sub); background: transparent }
-button.icon { display: grid; place-items: center; width: 2.66rem; height: 2.66rem; padding: 0; color: #c4d2da }
+button:hover:not(:disabled) { background: var(--paper-dark) }
+button:disabled { opacity: .58; cursor: default }
+button.primary, button.apply { color: var(--ivory); background: var(--rust); border-color: var(--rust) }
+button.primary:hover:not(:disabled), button.apply:hover:not(:disabled) { background: var(--rust-hover) }
+:is(.request-actions, dialog:has(.car-summary)) button.primary:not(:disabled) { background: var(--positive); border-color: var(--positive) }
+:is(.request-actions, dialog:has(.car-summary)) button.primary:hover:not(:disabled) { background: #1c543a }
+button.primary:disabled, button.apply:disabled { color: #736656; background: #e9e3da; border-color: transparent; opacity: 1 }
+button.danger { color: var(--negative); background: #fff4ed; border-color: #dbad98 }
+button.danger:hover:not(:disabled) { background: #f7dcd0 }
+button.quiet { color: var(--muted); background: transparent; border-color: transparent }
+button.icon { display: grid; place-items: center; width: 2.66rem; height: 2.66rem; padding: 0; color: var(--rust) }
 button svg { width: 1.32em; height: 1.32em; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+:focus-visible { outline: 2px solid var(--rust); outline-offset: 1px }
 
 /* タブレット本体 */
-#tablet { position: relative; width: 1298px; height: 696px; border-radius: 25px; border: 9px solid #080a0c; background: var(--bg); overflow: hidden; box-shadow: 0 0 0 1px #687176, 0 22px 70px #0008; display: flex; flex-direction: column }
+#tablet {
+  position: relative; width: 1298px; height: 696px; border-radius: 25px;
+  border: 9px solid var(--paper-dark); background: var(--page); overflow: hidden;
+  box-shadow: 0 0 0 1px var(--rule), 0 16px 42px #78582c30;
+  display: flex; flex-direction: column;
+}
 #tablet[aria-busy=true] { cursor: progress }
 header, .brand, .tools, nav button, .heading, .bar, .actions, .inline, .row { display: flex; align-items: center; gap: .68rem }
 
 /* ヘッダーと店舗ロゴ */
-header { padding: .55rem 1.7rem; background: var(--panel); border-bottom: 1px solid var(--line); flex: none }
+header { padding: .55rem 1.7rem; background: var(--paper); border-bottom: 1px solid var(--line); flex: none }
 .brand { gap: .8rem; padding-inline-end: .4rem; white-space: nowrap }
 .brand img { width: 2.7rem; height: 2.7rem; object-fit: contain }
 .brand span {
   display: inline-block; transform: skewX(-12deg);
   font: 900 22px/1.25 "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif;
-  letter-spacing: -.05em; color: #fff8e9;
+  letter-spacing: -.05em; color: var(--rust);
 }
 .brand b { font-weight: inherit; letter-spacing: -.08em }
 .tools { margin-left: auto }
@@ -58,39 +73,26 @@ header { padding: .55rem 1.7rem; background: var(--panel); border-bottom: 1px so
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   padding: 2px;
-  background: #15161a;
-  border: 1px solid #42434b;
+  background: var(--ivory);
+  border: 1px solid var(--rule);
   border-radius: 8px;
 }
 #mode button {
   padding: .3em 1em;
-  min-width: 7em;
+  min-width: 7em; border-color: transparent;
   background: transparent;
-  color: #bec0ca;
+  color: var(--muted);
   border-radius: 5px;
   font-size: 13px;
   font-weight: 500;
 }
-#mode button:hover { background: #27282f }
+#mode button:hover { background: var(--paper) }
 #mode button[aria-pressed=true] {
-  background: #45464f;
-  color: white;
+  background: var(--rust);
+  color: var(--ivory);
   font-weight: 650;
   cursor: default;
 }
-
-/* カタログと共通の用紙色・文字色 */
-:root {
-  --paper: #f3ead8;
-  --paper-dark: #e6d8be;
-  --ink: #2a2118;
-  --muted: #6b5a47;
-  --rust: #7c3f24;
-  --rule: #b8a382;
-  --ivory: #fffdf9;
-}
-aside, .vehicle-catalog { color-scheme:light; color:var(--ink); --sub:var(--muted) }
-aside :focus-visible, .vehicle-catalog :focus-visible { outline-color:var(--rust) }
 
 /* サイドメニューとポイント残高 */
 .layout { flex:1; display:grid; grid-template-columns:22% minmax(0,1fr); min-height:0 }
@@ -100,19 +102,19 @@ aside {
 }
 .card {
   position:relative; isolation:isolate; overflow:hidden; flex:none; padding:1.15rem;
-  border-radius:7px; background:var(--ink); color:var(--paper);
+  border-radius:7px; background:var(--ivory); color:var(--muted); outline:1px solid var(--line); outline-offset:-1px;
 }
 .card::before,.card::after {
   position:absolute; content:""; width:17%; top:-18%; height:142%; transform:skew(-25deg);
-  background:#60351f; right:6%; z-index:-1;
+  background:var(--paper); right:6%; z-index:-1;
 }
-.card::after { right:-8%; width:10%; background:#965535 }
+.card::after { right:-8%; width:10%; background:#dbbb94 }
 .balance-title { font-weight:600; font-size:.94rem }
 .points { margin:.45rem 0 0; font-weight:600; font-size:1.2rem; line-height:1.2; overflow-wrap:anywhere }
-.points b { font-size:2.05rem; letter-spacing:-.03em; color:var(--ivory) }
+.points b { font-size:2.05rem; letter-spacing:-.03em; color:var(--rust) }
 .points b.long { font-size:1.6rem }
 nav { display:grid; gap:.36rem }
-nav button { background:transparent; width:100%; gap:.84rem; padding:.98rem 1rem; border-radius:5px; font-weight:600; text-align:left }
+nav button { background:transparent; border-color:transparent; width:100%; gap:.84rem; padding:.98rem 1rem; border-radius:5px; font-weight:600; text-align:left }
 nav button:not([aria-current]):hover { background:var(--paper-dark) }
 nav button[aria-current=page], nav button[aria-current=page]:hover { color:var(--ivory); background:var(--rust) }
 .count { margin-left:auto; border-radius:4px; min-width:1.62rem; padding:.1rem .4rem; text-align:center; color:var(--ink); background:var(--paper-dark); font-size:.86rem }
@@ -126,7 +128,6 @@ main { min-width: 0; overflow: auto; padding: 1rem 1.38rem; outline: none !impor
 #filters input[type=search] { width:17rem }
 #filters select { width:10rem; cursor:pointer }
 #filters button.quiet { padding:0 .45rem }
-#filters input::placeholder { color:#a7a8b2 }
 #filters + button { border-radius:7px; min-width:5rem }
 
 /* 見出し・本文・増減表示 */
@@ -134,41 +135,31 @@ h1, h2, h3, p { margin: 0; overflow-wrap: anywhere }
 h1 { font-size: 1.6rem; letter-spacing: .015em; font-weight: 670 }
 h2 { font-size: 1.38rem }
 h3 { font-size: 1.13rem }
-p,small, .sub { color: var(--sub) }
+p,small, .sub { color: var(--muted) }
 p { margin-top: .38rem; line-height: 1.75 }
 small { display: block; margin-top: .28rem; font-size: .9rem }
 .sub { font-size: .92rem }
-a { color: var(--accent) }
-.positive { color: #92d7c2 }
+a { color: var(--rust) }
+.positive { color: var(--positive) }
 time span { white-space:nowrap }
-.negative { color: #ffb5a6 }
-.notice { padding: .7rem 1rem; border-left: 3px solid #eab771; background: #392e21; color: #ffe2b9; font-size: .95rem; margin: 1rem 0 }
+.negative { color: var(--negative) }
+.notice { padding: .7rem 1rem; border-left: 3px solid var(--rust); background: #f7e7c6; color: #70320f; font-size: .95rem; margin: 1rem 0 }
 
 /* 一覧表の共通書式 */
-.list { border:1px solid var(--line); border-radius:9px; overflow:hidden; background:#1d1e23 }
+.list { border:1px solid var(--line); border-radius:9px; overflow:hidden; background:var(--ivory) }
 table { width:100%; table-layout:fixed; border-collapse:collapse; text-align:left; font-size:1rem }
 th,td { padding:.5rem .85rem; overflow-wrap:anywhere }
-th { padding-block:.65rem; background:#25262c; font-size:.88rem; font-weight:550; color:var(--sub) }
+th { padding-block:.65rem; background:var(--paper); font-size:.88rem; font-weight:550; color:var(--muted) }
 td { border-top:1px solid var(--line) }
-tr:hover td { background:#222329 }
+tr:hover td { background:var(--page) }
 
 /* 車両一覧の見出し・検索条件 */
 main.vehicle-catalog {
-  display:flex; flex-direction:column; background:#fbf6eb;
+  display:flex; flex-direction:column;
   padding:1.2rem 1.4rem 1rem;
 }
 .vehicle-catalog .heading { flex:none; margin-bottom:1.1rem }
-.vehicle-catalog .notice { margin:0 0 .8rem; color:#70320f; background:#f7e7c6; border-color:var(--rust) }
-.vehicle-catalog .empty { border-color:var(--rule) }
-.vehicle-catalog :is(input,select,button:not(.photo)) {
-  color:var(--ink); background:var(--ivory); border-color:var(--rule); border-radius:5px;
-}
-.vehicle-catalog #filters input::placeholder { color:var(--muted) }
-.vehicle-catalog button:not(.photo):hover:not(:disabled) { background:var(--paper-dark) }
-.vehicle-catalog button.quiet { background:transparent; border-color:transparent; color:var(--muted) }
-.vehicle-catalog button:is(.apply,.primary) { background:var(--rust); border-color:var(--rust); color:var(--ivory) }
-.vehicle-catalog button:is(.apply,.primary):hover:not(:disabled) { background:#5d2d18 }
-.vehicle-catalog button.apply:disabled { background:#e9e3da; border-color:#e9e3da; color:#786d60 }
+.vehicle-catalog .notice { margin:0 0 .8rem }
 
 /* 掲載車両の写真・車名・必要ポイント */
 .vehicle-grid {
@@ -177,14 +168,13 @@ main.vehicle-catalog {
 }
 .vehicle-card {
   display:grid; grid-template-columns:54% minmax(0,1fr); min-height:0;
-  background:var(--ivory); border:1px solid #cdbda2; border-radius:8px; overflow:hidden;
+  background:var(--ivory); border:1px solid var(--line); border-radius:8px; overflow:hidden;
 }
 .vehicle-card .photo {
   width:100%; height:100%; min-height:0; aspect-ratio:auto; border-radius:0;
-  background:#e7dece; color:var(--muted);
+  color:var(--muted);
 }
 .vehicle-card .photo img { object-position:center; object-fit:cover }
-.vehicle-card .missing { color:#937f65 }
 .vehicle-card .missing svg { width:2.6rem; height:2.6rem }
 .vehicle-info {
   display:flex; flex-direction:column; justify-content:center; gap:1rem; padding:.65rem 1.35rem; min-width:0;
@@ -193,7 +183,6 @@ main.vehicle-catalog {
 .vehicle-cost { padding-top:.85rem; border-top:1px solid var(--paper-dark); line-height:1.25 }
 .vehicle-cost .num { color:var(--rust); font-size:1.65rem; font-weight:700 }
 .vehicle-cost .num span { color:inherit; font-size:1rem; font-weight:600 }
-.vehicle-cost .negative { color:#9b3022 }
 .vehicle-info button { width:100%; min-height:2.75rem; margin-top:.35rem }
 /* 長い車名も省略せず、残高不足とボタンの領域を確保 */
 .vehicle-info.compact { padding:.65rem .9rem; gap:.4rem }
@@ -219,7 +208,7 @@ main.vehicle-catalog {
 .orders.queue th:nth-child(4) { width:13%; text-align:right }
 .orders.queue th:nth-child(5) { width:11%; text-align:center }
 .orders.queue th:last-child { width:18%; text-align:center }
-.orders time { color:#d1d2da; white-space:nowrap }
+.orders time { color:var(--muted); white-space:nowrap }
 .orders.queue .photo { width:78px }
 .orders.queue .request-actions { grid-template-columns:1.24fr 1fr; gap:.4rem }
 .orders.queue .request-actions button { min-width:0; padding-inline:.25em }
@@ -233,20 +222,20 @@ main.vehicle-catalog {
 .center { text-align:center }
 .name { min-width:0; overflow-wrap:anywhere; font-size:1.12rem; font-weight:650 }
 .num { font-weight:620; font-size:1.12rem; white-space:nowrap }
-.num span { font-size:.84em; font-weight:500; color:var(--sub) }
-.status { display:inline-flex; align-items:center; gap:.5em; color:#b5b7c0; font-size:.95rem; white-space:nowrap; font-weight:550 }
+.num span { font-size:.84em; font-weight:500; color:var(--muted) }
+.status { display:inline-flex; align-items:center; gap:.5em; color:var(--muted); font-size:.95rem; white-space:nowrap; font-weight:550 }
 .status::before { content:''; width:.52em; height:.52em; border-radius:50%; background:currentColor }
-.status.ready { color:#70e3b1 }
-.status.pending { color:#efbb73 }
+.status.ready { color:var(--positive) }
+.status.pending { color:var(--warning) }
 .act button { width:min(100%,6.7rem); min-width:4.5rem; font-size:.98rem; padding:.56em .5em }
 .request-actions { display:grid; grid-template-columns:1fr 1fr; gap:.6rem }
 
 /* 掲載写真と画像未取得時の代替表示 */
-.photo { position:relative; flex:none; width:118px; aspect-ratio:16/9; background:#303037; overflow:hidden; padding:0; border:0; border-radius:5px }
+.photo { position:relative; flex:none; width:118px; aspect-ratio:16/9; background:var(--photo); overflow:hidden; padding:0; border:0; border-radius:5px }
 .photo img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; transition:transform .2s }
 button.photo:not(:disabled) { cursor:zoom-in }
 button.photo:not(:disabled):hover img { transform:scale(1.06) }
-.missing { position:absolute; inset:0; display:grid; place-items:center; color:#81828a }
+.missing { position:absolute; inset:0; display:grid; place-items:center; color:var(--muted) }
 .missing svg { height:1.75rem; width:1.75rem; stroke:currentColor; fill:none; stroke-width:1.5 }
 
 /* ポイント履歴・操作履歴 */
@@ -254,53 +243,53 @@ button.photo:not(:disabled):hover img { transform:scale(1.06) }
 .history.full th:nth-child(2) { width:21% }
 .history th:last-child { width:9rem; text-align:right }
 .history td { padding-block:1rem }
-.history time { color:#c6c7cf; font-size:.93rem }
+.history time { color:var(--muted); font-size:.93rem }
 .history small { padding:0; margin:0 }
 
 /* 掲載画像の編集と車種選択 */
 .actions { justify-content:flex-end; flex-wrap:wrap }
 .edit-image>div:last-child { flex:1;min-width:0 }
 .edit-image .photo { width:9.5rem }
-button.image-delete { color:#ffa697; background:transparent; padding:0; margin:.55rem 0 0; font-size:.9rem }
+button.image-delete { border:0; color:var(--negative); background:transparent; padding:0; margin:.55rem 0 0; font-size:.9rem }
 .fields { display:grid; grid-template-columns:1.4fr 1fr; gap:1rem }
 .vehicle-picker select { padding:.3rem; overflow-y:auto }
 .vehicle-picker option { padding:.4rem .65rem; border-radius:4px }
-.vehicle-picker option:checked { color:var(--text); background:linear-gradient(#374861,#374861) }
-.vehicle-picker option:disabled { color:var(--sub) }
+.vehicle-picker option:checked { color:var(--ink); background:linear-gradient(var(--paper-dark),var(--paper-dark)) }
+.vehicle-picker option:disabled { color:var(--muted) }
 #modal:has(.vehicle-picker):has(#modal-error:not(:empty)) { gap:.8rem }
 
 /* 写真拡大ダイアログ */
 dialog.zoom { width:830px; padding:1rem }
 .zoom .bar { justify-content:space-between; margin-bottom:.8rem }
-.zoom .photo { width:100%; max-height:495px; background:#101115 }
+.zoom .photo { width:100%; max-height:495px }
 .zoom .photo img { object-fit:contain }
 
 /* イベント一覧 */
-.event { display:flex; align-items:flex-start; gap:1.35rem; padding:1.22rem; background:#202126; border:1px solid var(--line); border-radius:9px; margin-bottom:1rem }
+.event { display:flex; align-items:flex-start; gap:1.35rem; padding:1.22rem; background:var(--ivory); border:1px solid var(--line); border-radius:9px; margin-bottom:1rem }
 .event h3 { margin-top:.38rem; font-size:1.25rem }
 .event .photo { width:16.5rem }
 .event .photo img, .edit-image img { object-fit:contain }
 .event time { font-size:.96rem }
 .event p, .reason { white-space: pre-wrap; overflow-wrap: anywhere }
-.event time { color:var(--gold);font-weight: 600; letter-spacing: .03em }
+.event time { color:var(--rust);font-weight: 600; letter-spacing: .03em }
 
 /* 該当データなしの表示とページ送り */
-.empty { padding: 3.5rem 1.2rem; border: 1px dashed #40505b; text-align: center; border-radius: 10px; color: var(--sub) }
+.empty { padding: 3.5rem 1.2rem; border: 1px dashed var(--rule); text-align: center; border-radius: 10px; color: var(--muted) }
 .pager { display: flex; justify-content: flex-end; gap: .7rem; margin-top: 1rem }
 
 /* ポイント管理と共通入力欄 */
-.form { max-width: 44rem; border-radius: 10px; border: 1px solid var(--line); background: #202126; padding: 1.65rem }
+.form { max-width: 44rem; border-radius: 10px; border: 1px solid var(--line); background: var(--ivory); padding: 1.65rem }
 form { display: grid; gap: 1.15rem; min-width: 0 }
-input, textarea, select { display: block; width: 100%; min-width: 0; padding: .72rem .9rem; background: #14151a; border-color: #44454d; margin-top: .38rem; color: var(--text) }
-input::placeholder, textarea::placeholder { color: #8599a6 }
+input, textarea, select { display: block; width: 100%; min-width: 0; padding: .72rem .9rem; margin-top: .38rem; color: var(--ink) }
+input::placeholder, textarea::placeholder { color: var(--muted) }
 input[type=number] { appearance: textfield }
 textarea { min-height: 6rem; resize: vertical; max-height: 185px }
-label { font-size: .98rem; color: #cad9df; min-width: 0 }
+label { font-size: .98rem; color: var(--ink); min-width: 0 }
 .inline { display: grid; grid-template-columns: 1fr 2fr; gap: 1rem }
 
 /* 確認・編集ダイアログ */
-dialog { padding: 1.75rem; width: 36rem; background: var(--bg); color: var(--text); border: 1px solid #46474e; border-radius: 15px; box-shadow: 0 18px 65px #0009; overflow-wrap: anywhere; max-height: 630px }
-dialog::backdrop { background-color: #01070bbc }
+dialog { padding: 1.75rem; width: 36rem; background: var(--ivory); color: var(--ink); border: 1px solid var(--rule); border-radius: 15px; box-shadow: 0 18px 65px #79563146; overflow-wrap: anywhere; max-height: 630px }
+dialog::backdrop { background-color: #957c5659 }
 dialog .actions { margin-top: .45rem }
 dialog .actions button { font-size: 1rem }
 dialog .actions button[type=submit] { min-width:6rem }
@@ -308,20 +297,20 @@ dialog .actions button[data-act^="delete-"],dialog .actions button[data-act="wit
 
 /* 車両交換の確認内容 */
 .car-summary { display:grid; gap:.75rem }
-.car-summary .photo { width:100%; background:#111215 }
+.car-summary .photo { width:100% }
 .car-summary .photo img { object-fit:contain }
 .car-summary h3 { font-size:1.35rem; line-height:1.2 }
-dl { display: grid; grid-template-columns: max-content 1fr; gap: .8rem 1.4rem; margin: 0; padding: 1rem; background: var(--surface); border-radius: 6px }
-dt { color: var(--sub) }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: .8rem 1.4rem; margin: 0; padding: 1rem; background: var(--paper); border-radius: 6px }
+dt { color: var(--muted) }
 dd { margin: 0; text-align: right; white-space: pre-wrap }
-.pickup-note { grid-column:1/-1; text-align:left; color:var(--sub); padding-top:.7rem; border-top:1px solid #404148 }
+.pickup-note { grid-column:1/-1; text-align:left; color:var(--muted); padding-top:.7rem; border-top:1px solid var(--line) }
 
 /* 一時通知と入力エラー */
-#toast { position: absolute; left: 50%; transform: translateX(-50%); bottom: 1.5rem; text-align: center; background: #dff9ee; border-radius: 10px; padding: .85rem 1.4rem; color: #102e28; box-shadow: 0 6px 24px #0007; font-weight: 600; pointer-events: none; overflow-wrap: anywhere }
-#toast.error, #modal-error { color: #ffbfb6; background: #4c2929 }
+#toast { position: absolute; left: 50%; transform: translateX(-50%); bottom: 1.5rem; text-align: center; background: #e5f3e6; border-radius: 10px; padding: .85rem 1.4rem; color: var(--positive); box-shadow: 0 6px 24px #74532e45; font-weight: 600; pointer-events: none; overflow-wrap: anywhere }
+#toast.error, #modal-error { color: var(--negative); background: #fce3d9 }
 #modal-error:not(:empty) { padding: .65rem .85rem; border-radius: 7px }
 #modal-error:empty { display: none }
 
 /* スクロールバー */
 ::-webkit-scrollbar { width: 7px }
-::-webkit-scrollbar-thumb { background: #3a4c55; border-radius: 8px }
+::-webkit-scrollbar-thumb { background: var(--rule); border-radius: 8px }
