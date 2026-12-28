@@ -1,7 +1,7 @@
 /* 車両価格表の配色と共通書体 */
 * { box-sizing: border-box }
 :root {
-  color-scheme: light;
+  background: transparent;
   --paper: #f3ead8;
   --paper-dark: #e6d8be;
   --page: #fbf6eb;
@@ -24,7 +24,7 @@
 [hidden] { display: none !important }
 body {
   margin: 0; display: grid; place-items: center; place-content: center;
-  height: 100vh; height: 100dvh; background: #e6d8be3d;
+  height: 100vh; height: 100dvh; background: transparent; color-scheme: light;
 }
 
 /* ボタンとキーボードフォーカス */
@@ -50,7 +50,6 @@ button svg { width: 1.32em; height: 1.32em; stroke: currentColor; fill: none; st
 #tablet {
   position: relative; width: 1298px; height: 696px; border-radius: 25px;
   border: 9px solid var(--paper-dark); background: var(--page); overflow: hidden;
-  box-shadow: 0 0 0 1px var(--rule), 0 16px 42px #78582c30;
   display: flex; flex-direction: column;
 }
 #tablet[aria-busy=true] { cursor: progress }
@@ -288,8 +287,10 @@ label { font-size: .98rem; color: var(--ink); min-width: 0 }
 .inline { display: grid; grid-template-columns: 1fr 2fr; gap: 1rem }
 
 /* 確認・編集ダイアログ */
-dialog { padding: 1.75rem; width: 36rem; background: var(--ivory); color: var(--ink); border: 1px solid var(--rule); border-radius: 15px; box-shadow: 0 18px 65px #79563146; overflow-wrap: anywhere; max-height: 630px }
-dialog::backdrop { background-color: #957c5659 }
+dialog { padding: 1.75rem; width: 36rem; background: var(--ivory); color: var(--ink); border: 1px solid var(--rule); border-radius: 15px; overflow-wrap: anywhere; max-height: 630px }
+/* ダイアログの背面は端末内だけを覆い、ゲーム画面には色を重ねない。 */
+dialog::backdrop { background: transparent }
+#tablet:has(dialog[open])::after { content: ""; position: absolute; inset: 0; background: #957c5659; pointer-events: none }
 dialog .actions { margin-top: .45rem }
 dialog .actions button { font-size: 1rem }
 dialog .actions button[type=submit] { min-width:6rem }
