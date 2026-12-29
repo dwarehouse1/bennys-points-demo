@@ -1,5 +1,11 @@
+/**
+ * タブレットの起動と操作受付
+ *
+ * ゲームからの通知や画面上の入力に応じて、ページやダイアログを切り替える。
+ */
+
 import { LIMIT } from './rules.js';
-import { dialog, toast, errorMessage, fitTablet, handleImageError } from './components.js';
+import { dialog, toast, errorMessage, fitTablet, handleImageError } from './ui/components.js';
 import { createNavigation } from './navigation.js';
 
 /** FiveM・共有デモ共通のタブレット起動 */

@@ -1,8 +1,15 @@
+/**
+ * 画面遷移と表示状態の管理
+ *
+ * 利用者区分、表示ページ、検索条件を保持し、変更通知を受けたら一覧を再取得する。
+ * ポイントを続けて付与・消費するときは、前回確定した理由を引き継ぐ。
+ */
+
 import { isStaffAction } from './rules.js';
-import { $, main, dialog, rows, showToast, fitTablet, toast } from './components.js';
-import { menus, render as drawScreen, vehiclePage } from './screens.js';
+import { $, main, dialog, rows, showToast, fitTablet, toast } from './ui/components.js';
+import { menus, render as drawScreen, vehiclePage } from './ui/screens.js';
 import { createApi } from './api.js';
-import { createDialogs } from './dialogs.js';
+import { createDialogs } from './ui/dialogs.js';
 
 const REFRESH_DELAY_MS = 180;
 const pagedTabs = new Set(['history', 'logs', 'queue']);

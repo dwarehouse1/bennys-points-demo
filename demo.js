@@ -1,3 +1,9 @@
+/**
+ * 共有デモの起動と利用者切替
+ *
+ * URLに応じて市民用またはスタッフ用の画面を開き、枠外に切替とリセットのボタンを置く。
+ */
+
 import { serverId, home, rpc, discardAdjustment, reset } from './demo-store.js';
 
 const TABLET_MARGIN_PX = 38;

@@ -1,4 +1,11 @@
-import { LIMIT, SERVER_ID_PATTERN, SERVER_ID_ERROR, REQUEST_CHANGED, orderFacts } from './rules.js';
+/**
+ * 確認ダイアログと操作の確定
+ *
+ * 確認画面に表示した内容をもとに、ポイントの増減や車両交換の処理を呼び出す。
+ * 確認中に申請が更新された場合は、古い内容のまま確定できないようにする。
+ */
+
+import { LIMIT, SERVER_ID_PATTERN, SERVER_ID_ERROR, REQUEST_CHANGED, orderFacts } from '../rules.js';
 import {
   $,
   dialog,

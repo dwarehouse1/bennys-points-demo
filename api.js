@@ -1,5 +1,12 @@
+/**
+ * 操作要求の送信と応答管理
+ *
+ * ゲーム内では NUI 経由でサーバーに要求を送り、共有デモではタブ内で処理する。
+ * 二重送信を防ぎ、前回の起動時に送った要求への応答を破棄する。
+ */
+
 import { needsRefresh } from './rules.js';
-import { $, tablet, dialog, showToast, errorMessage } from './components.js';
+import { $, tablet, dialog, showToast, errorMessage } from './ui/components.js';
 
 // サーバー側の連続受付制限（100 ms）が終わってから最新情報を取得する。
 const RETRY_DELAY_MS = 150;

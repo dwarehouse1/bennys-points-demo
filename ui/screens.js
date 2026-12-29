@@ -1,4 +1,11 @@
-import { LIMIT, SERVER_ID_PATTERN, hasReviewReason, historyTitle, orderFacts, searchText } from './rules.js';
+/**
+ * 市民用・スタッフ用の画面描画
+ *
+ * 車両やイベントの一覧、申請状況、履歴、ポイント管理画面を組み立てる。
+ * 利用者区分と申請状態に応じて、表示するボタンを切り替える。
+ */
+
+import { LIMIT, SERVER_ID_PATTERN, hasReviewReason, historyTitle, orderFacts, searchText } from '../rules.js';
 import {
   $,
   main,

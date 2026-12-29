@@ -1,4 +1,10 @@
-import { LIMIT, IMAGE_URL_ERROR, imageUrl } from './rules.js';
+/**
+ * 車両・イベントの掲載編集
+ *
+ * 掲載内容の入力、車種の選択、画像のプレビュー、保存・削除の確認を扱う。
+ */
+
+import { LIMIT, IMAGE_URL_ERROR, imageUrl } from '../rules.js';
 import { $, dialog, rows, esc, btn, photo, field, area, amountField, errorMessage } from './components.js';
 
 /** 車種選択欄の初期化 */

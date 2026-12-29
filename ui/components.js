@@ -1,4 +1,10 @@
-import { orderFacts, imageUrl } from './rules.js';
+/**
+ * 共通の画面部品と表示書式
+ *
+ * 表、入力欄、車両画像を組み立て、日時とポイント数の表示形式をそろえる。
+ */
+
+import { orderFacts, imageUrl } from '../rules.js';
 
 /** タブレットの共通要素 */
 export const $ = (selector) => document.querySelector(selector);
