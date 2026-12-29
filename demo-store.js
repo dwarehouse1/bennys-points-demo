@@ -432,7 +432,9 @@ const storeKey = 'bennysEventPoints';
 function persist() {
   try {
     sessionStorage.setItem(storeKey, JSON.stringify({ cars, requests, ledger, events, ids, balance }));
-  } catch {}
+  } catch {
+    // 保存できない環境でも、タブを開いている間はメモリ上のデータで操作を続ける。
+  }
 }
 
 /** タブ内の保存データ復元と未決済申請の引継ぎ */

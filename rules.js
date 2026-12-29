@@ -56,29 +56,31 @@ export function orderFacts(order, balance) {
   };
 }
 
+/** ASCII制御文字の判定（空白より前の文字とDEL） */
+const isAsciiControl = (char) => char < ' ' || char === '\u007f';
+
 /** 画像URLの検証・正規化 */
 export function imageUrl(raw) {
+  if (typeof raw !== 'string') return '';
+  // URLの正規化で消える空のポート指定や制御文字は、変換前に検査する。
+  if (!/^https:\/\/[^:/?#@[\]]+(?::\d+)?(?:[/?#]|$)/i.test(raw)) return '';
+  const chars = Array.from(raw);
+  if (chars.length > LIMIT.image || chars.some(isAsciiControl) || /[\s\\<>"`]/.test(raw)) return '';
+
   try {
     const url = new URL(raw);
-    // URLの正規化で消える空のポート指定も、元の文字列で検査する。
-    if (
-      /^https:\/\/[^:/?#@\[\]]+(?::\d+)?(?:[/?#]|$)/i.test(raw) &&
-      !/[\s\x00-\x1f\x7f\\<>"`]/.test(raw) &&
-      !url.username &&
-      !url.password &&
-      !url.hostname.includes(':') &&
-      Array.from(raw).length <= LIMIT.image
-    )
-      return url.href;
-  } catch {}
-  return '';
+    if (url.username || url.password || url.hostname.includes(':')) return '';
+    return url.href;
+  } catch {
+    return '';
+  }
 }
 
-/** 検索語の正規化 */
+/** 検索語の正規化（半角・全角スペースを除去） */
 export const searchText = (s) =>
   String(s ?? '')
     .toLowerCase()
-    .replace(/[ 　]/g, '');
+    .replace(/[ \u3000]/g, '');
 
 /** 操作区分別の履歴表示名 */
 export function historyTitle(r) {
