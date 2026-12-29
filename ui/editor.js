@@ -1,7 +1,5 @@
 /**
  * 車両・イベントの掲載編集
- *
- * 掲載内容の入力、車種の選択、画像のプレビュー、保存・削除の確認を扱う。
  */
 
 import { LIMIT, IMAGE_URL_ERROR, imageUrl } from '../rules.js';
